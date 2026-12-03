@@ -377,6 +377,98 @@ ceil.rotation.x = Math.PI / 2;
 ceil.position.y = ROOM.H - 0.001;
 scene.add(ceil);
 
+/* ------------------------------------- 3.5 环绕的雪林：给背景一点"画"
+   参考图里那圈雾中光秃的树，用 canvas 画三张剪影，绕着墙摆一圈。
+*/
+function bareTreeTexture() {
+  const W = 256, H = 512;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.strokeStyle = '#ffffff';
+  g.lineCap = 'round';
+
+  function branch(x, y, ang, len, w, depth) {
+    if (depth <= 0 || len < 3) return;
+    const nx = x + Math.cos(ang) * len;
+    const ny = y - Math.sin(ang) * len;
+    g.lineWidth = w;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+    const n = depth > 4 ? 3 : (Math.random() < 0.4 ? 3 : 2);
+    for (let i = 0; i < n; i++) {
+      const spread = (i - (n - 1) / 2) * 0.42 + (Math.random() - 0.5) * 0.5;
+      branch(nx, ny, ang + spread, len * (0.58 + Math.random() * 0.14), Math.max(0.8, w * 0.64), depth - 1);
+    }
+  }
+
+  /* 主干略偏，像真的树 */
+  branch(W * 0.5 + (Math.random() - 0.5) * 14, H - 2, Math.PI / 2 + (Math.random() - 0.5) * 0.05, H * 0.235, 17, 9);
+  /* 几根贴地的小枝 */
+  for (let i = 0; i < 5; i++) {
+    branch(W * 0.5, H - 6 - Math.random() * 30, Math.PI / 2 + (Math.random() - 0.5) * 1.6,
+           H * (0.06 + Math.random() * 0.05), 3, 3);
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = false;              /* 关掉 mip：远处不会糊出一块方块 */
+  t.minFilter = THREE.LinearFilter;
+  return t;
+}
+
+const TREE_TEX = [bareTreeTexture(), bareTreeTexture(), bareTreeTexture(), bareTreeTexture()];
+const treeRing = new THREE.Group();
+const TREE_N = 34;
+for (let i = 0; i < TREE_N; i++) {
+  const a = (i / TREE_N) * Math.PI * 2 + (Math.random() - 0.5) * 0.12;
+  const near = i % 3 !== 0;                       /* 三分之一放到更远的雾里 */
+  const r = near ? 5.28 + Math.random() * 0.16 : 5.72 + Math.random() * 0.1;
+  const h = (near ? 3.05 : 2.55) + Math.random() * 0.85;
+  const w = h * (0.46 + Math.random() * 0.1);
+  const mat = new THREE.MeshBasicMaterial({
+    map: TREE_TEX[i % TREE_TEX.length],
+    transparent: true,
+    depthWrite: false,
+    alphaTest: 0.08,                     /* 把几乎透明的碎边直接丢掉，免得整块方块露出来 */
+    color: near ? 0x18273f : 0x3e5680,   /* 近的深，远的被雾染成蓝灰 */
+    opacity: near ? 0.92 : 0.72,
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(Math.sin(a) * r, h * 0.5 - 0.02, Math.cos(a) * r);
+  m.rotation.y = a + Math.PI;                      /* 面朝圆心 */
+  m.renderOrder = -2;
+  m.userData.near = near;
+  treeRing.add(m);
+}
+scene.add(treeRing);
+
+/* 地平线上那层暖光：像树林尽头有一处灯 */
+const warmBand = new THREE.Mesh(
+  new THREE.CylinderGeometry(ROOM.R - 0.05, ROOM.R - 0.05, 1.6, 128, 1, true),
+  new THREE.ShaderMaterial({
+    uniforms: { uA: { value: 0.05 }, uCol: { value: new THREE.Color(0xffb27a) } },
+    vertexShader: `
+      varying vec2 vUv;
+      void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform float uA;
+      uniform vec3 uCol;
+      varying vec2 vUv;
+      void main(){
+        float f = pow(1.0 - vUv.y, 2.6);                 /* 越贴地面越亮 */
+        float ripple = 0.85 + 0.15 * sin(vUv.x * 40.0);
+        gl_FragColor = vec4(uCol, f * uA * ripple);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.BackSide,
+  })
+);
+warmBand.position.y = 0.75;
+warmBand.renderOrder = -3;
+scene.add(warmBand);
+
 /* ------------------------------------- 4 气泵装置：由雪凝结而成，两人靠近才出现 */
 function glowTexture() {
   const c = document.createElement('canvas');
@@ -390,6 +482,8 @@ function glowTexture() {
   x.fillStyle = g; x.fillRect(0, 0, 256, 256);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.generateMipmaps = false;              /* 关掉 mip：远处不会糊出一块方块 */
+  t.minFilter = THREE.LinearFilter;
   return t;
 }
 const GLOW_TEX = glowTexture();
@@ -1710,6 +1804,17 @@ function tick() {
   U.uPuffPh.value = ph;
   devLight.color.copy(cur.glow).lerp(cur.snow, 0.35);
   devLight.intensity = dev * (2.6 * (0.72 + 0.28 * Math.sin(time * 1.6)) + puff * 1.5);
+  warmBand.material.uniforms.uA.value = 0.035 + dev * 0.11 + puff * dev * 0.05;
+
+  /* 树随色板一起变色：冷的时候是雾蓝，暖的时候偏紫，别在暖场里还是一排蓝树 */
+  for (let i = 0; i < treeRing.children.length; i++) {
+    const m = treeRing.children[i];
+    if (m.userData.near) {
+      m.material.color.copy(cur.top).multiplyScalar(1.5).addScalar(0.012);
+    } else {
+      m.material.color.copy(cur.haze).lerp(cur.snow, 0.28).multiplyScalar(0.62);
+    }
+  }
   floorGlow.material.color.copy(cur.glow);
   floorGlow.material.opacity = dev * 0.20;
   /* 雪线：两人之间的那条中线，越近越合 */
