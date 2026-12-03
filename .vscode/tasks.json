@@ -1,0 +1,26 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "起本地服务 · 8123",
+      "type": "shell",
+      "command": "python3 -m http.server 8123",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "在浏览器打开",
+      "type": "shell",
+      "command": "open http://127.0.0.1:8123",
+      "problemMatcher": []
+    },
+    {
+      "label": "重新截图（需要 Chrome + puppeteer）",
+      "type": "shell",
+      "command": "open http://127.0.0.1:8123/?clean=1",
+      "problemMatcher": []
+    }
+  ]
+}

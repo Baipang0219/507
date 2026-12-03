@@ -112,47 +112,39 @@
   #sound svg{width:15px;height:15px;stroke:rgba(233,238,248,.7);fill:none;stroke-width:1.2;}
   #sound.muted svg{stroke:rgba(233,238,248,.28);}
 
-  /* ── 入口 ── */
+  /* ── 入口：一颗雪球 ── */
   #entry{
-    position:fixed;inset:0;display:grid;place-items:center;
-    background:radial-gradient(110% 80% at 50% 40%, #101a3a 0%, #070a16 62%, #04050c 100%);
-    z-index:10;transition:opacity 1.5s ease, visibility 1.5s;
+    position:fixed;inset:0;pointer-events:none;
+    z-index:10;transition:opacity 1.4s ease, visibility 1.4s;
   }
-  #entry.gone{opacity:0;visibility:hidden;pointer-events:none;}
-  #entry .inner{text-align:center;max-width:640px;padding:0 32px;}
+  #entry.gone{opacity:0;visibility:hidden;}
+  #entry .brand{position:absolute;left:56px;top:44px;text-align:left;}
   #entry .kicker{
-    font-family:var(--mono);font-size:9.5px;letter-spacing:.32em;
-    color:rgba(233,238,248,.34);margin-bottom:34px;text-transform:uppercase;
+    font-family:var(--mono);font-size:9px;letter-spacing:.32em;
+    color:rgba(233,238,248,.30);margin-bottom:20px;text-transform:uppercase;
   }
   #entry h1{
-    font-family:var(--serif);font-weight:400;font-size:clamp(34px,5.2vw,58px);
-    letter-spacing:.24em;line-height:1.25;text-indent:.24em;
-    color:#eef3fb;
+    font-family:var(--serif);font-weight:400;font-size:clamp(26px,3.4vw,40px);
+    letter-spacing:.24em;line-height:1.3;color:#eef3fb;margin:0;
   }
   #entry h1 em{font-style:normal;color:rgba(255,178,122,.92);}
-  #entry .lede{
-    margin-top:26px;font-family:var(--serif);font-size:13px;line-height:2.3;
-    letter-spacing:.1em;color:rgba(233,238,248,.5);
+  #entry .hintline{
+    position:absolute;left:0;right:0;bottom:3.6vh;text-align:center;
+    animation:breathe 4.6s ease-in-out infinite;
   }
-  #entry .rule{
-    margin:34px auto 0;max-width:380px;padding:18px 0 0;
-    border-top:1px solid rgba(233,238,248,.13);
-    font-size:11px;line-height:2.1;letter-spacing:.09em;color:rgba(233,238,248,.42);
-    text-align:left;
+  #entry .hintline span{
+    display:block;font-family:var(--serif);font-size:13px;letter-spacing:.42em;
+    text-indent:.42em;color:rgba(233,238,248,.82);
   }
-  #entry .rule b{color:rgba(255,178,122,.8);font-weight:400;}
-  #go{
-    margin-top:40px;background:transparent;border:1px solid rgba(233,238,248,.28);
-    color:rgba(233,238,248,.86);font-family:var(--serif);
-    font-size:12.5px;letter-spacing:.44em;text-indent:.44em;
-    padding:15px 40px 15px 44px;cursor:pointer;
-    transition:border-color .4s, color .4s, background .4s;
+  #entry .hintline small{
+    display:block;margin-top:14px;font-family:var(--mono);font-size:8.5px;
+    letter-spacing:.26em;color:rgba(233,238,248,.24);
   }
-  #go:hover{border-color:rgba(255,178,122,.6);color:#ffd9c2;background:rgba(255,178,122,.05);}
-  #entry .foot{
-    margin-top:30px;font-family:var(--mono);font-size:8.5px;letter-spacing:.22em;
-    color:rgba(233,238,248,.2);
-  }
+  @keyframes breathe{0%,100%{opacity:.62}50%{opacity:1}}
+  /* 进馆时的黑幕 */
+  #veil{position:fixed;inset:0;background:#05080f;opacity:0;pointer-events:none;
+    transition:opacity .55s ease;z-index:40;}
+  #veil.on{opacity:1;}
   /* 不支持 WebGL */
   #fallback{
     position:fixed;inset:0;display:none;place-items:center;text-align:center;
@@ -200,16 +192,13 @@
 </div>
 
 <div id="entry">
-  <div class="inner">
+  <div class="brand">
     <div class="kicker">An Interactive Installation / 2026</div>
     <h1>相变 · <em>雪线</em></h1>
-    <p class="lede">一个被雪填满的展厅，和一台正在呼吸的冰晶机器。</p>
-    <div class="rule">
-      两位观众各用一根手指按住屏幕，雪会聚成你们的样子。<br>
-      当两个人在展厅里走到 <b>3 米</b> 以内，雪开始融化 —— 蓝转紫，紫转暖光。
-    </div>
-    <button id="go">进 入</button>
-    <div class="foot">BEST ON A LARGE TOUCHSCREEN · TWO HANDS</div>
+  </div>
+  <div class="hintline">
+    <span>点 击 雪 球</span>
+    <small>CLICK THE SNOW GLOBE · BEST ON A LARGE TOUCHSCREEN</small>
   </div>
 </div>
 

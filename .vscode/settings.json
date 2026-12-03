@@ -1,0 +1,7 @@
+{
+  "files.associations": { "*.js": "javascript" },
+  "editor.tabSize": 2,
+  "editor.rulers": [100],
+  "search.exclude": { "vendor/**": true, "docs/**": true },
+  "files.exclude": { ".DS_Store": true }
+}

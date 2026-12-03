@@ -1240,7 +1240,7 @@ function enter() {
   sound.enable(true);
   el.sound.classList.remove('muted');
 }
-el.go.addEventListener('click', (e) => { e.preventDefault(); enter(); });
+if (el.go) el.go.addEventListener('click', (e) => { e.preventDefault(); startWarp(); });
 el.sound.addEventListener('click', (e) => {
   e.preventDefault(); e.stopPropagation();
   const on = sound.on !== true;
@@ -1271,6 +1271,385 @@ function updateHUD(temp, dist, nPtr) {
   el.hint.classList.toggle('show', entered && nPtr < 2 && temp < 0.18);
 }
 
+/* ==========================================================================
+   封面：一颗雪球
+   —— 玻璃球里有雪地、松树和一间亮着灯的小屋，点一下走进去
+   ========================================================================== */
+const coverMats = [];
+const coverScene = new THREE.Scene();
+const coverCam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 60);
+coverCam.position.set(0, 1.90, 5.98);
+coverCam.lookAt(0, 1.66, 0);
+
+/* 背景：一团深蓝的晕 */
+{
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 512;
+  const g2 = cv.getContext('2d');
+  const grd = g2.createRadialGradient(256, 210, 30, 256, 256, 380);
+  grd.addColorStop(0.0, '#1b2c50');
+  grd.addColorStop(0.45, '#0e1a33');
+  grd.addColorStop(1.0, '#05080f');
+  g2.fillStyle = grd;
+  g2.fillRect(0, 0, 512, 512);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  coverScene.background = tex;
+}
+
+const GLOBE_C = new THREE.Vector3(0, 1.95, 0);
+const GLOBE_R = 1.2;
+const GROUND_Y = 1.30;
+
+/* 底座 */
+{
+  const lac = new THREE.MeshStandardMaterial({ color: 0x10160f, roughness: 0.55, metalness: 0.25 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.00, 1.08, 0.42, 64), lac);
+  base.position.y = 0.57;
+  coverScene.add(base);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(1.015, 0.030, 16, 64),
+    new THREE.MeshStandardMaterial({ color: 0xb99a63, roughness: 0.35, metalness: 0.8 })
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.775;
+  coverScene.add(rim);
+
+
+}
+
+/* 球里的天：一层从上到下由蓝转暖的渐变 */
+{
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(GLOBE_R * 0.985, 48, 32),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `
+        precision highp float;
+        varying vec3 vP;
+        void main(){
+          float h = clamp(vP.y / ${GLOBE_R.toFixed(3)} * 0.5 + 0.5, 0.0, 1.0);
+          vec3 low  = vec3(0.26, 0.30, 0.38);
+          vec3 midc = vec3(0.13, 0.22, 0.42);
+          vec3 high = vec3(0.05, 0.10, 0.26);
+          vec3 c = mix(low, midc, smoothstep(0.42, 0.62, h));
+          c = mix(c, high, smoothstep(0.60, 0.96, h));
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    })
+  );
+  sky.position.copy(GLOBE_C);
+  coverScene.add(sky);
+}
+
+/* 球里的地：一块积雪的坡地 */
+{
+  const geo = new THREE.CircleGeometry(0.97, 96, 0, Math.PI * 2);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: `
+      varying vec2 vP;
+      void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: `
+      precision highp float;
+      varying vec2 vP;
+      uniform float uTime;
+      float h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+      float noise(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f*f*(3.0-2.0*f);
+        return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y);
+      }
+      float fbm(vec2 p){
+        float v = 0.0, a = 0.5;
+        for (int i = 0; i < 4; i++){ v += a * noise(p); p *= 2.02; a *= 0.5; }
+        return v;
+      }
+      void main(){
+        vec2 p = vP * 2.4;
+        float n = fbm(p * 1.6);
+        float mound = smoothstep(0.25, 0.8, n);
+        float r = length(vP);
+        /* 雪：白里带一点点蓝，坡的背光处压深 */
+        vec3 snow = mix(vec3(0.62, 0.72, 0.92), vec3(1.0, 1.0, 1.02), mound);
+        /* 零星露出来的深色石头 */
+        float rock = smoothstep(0.63, 0.70, fbm(p * 3.1 + 7.0)) * (1.0 - mound);
+        snow = mix(snow, vec3(0.16, 0.22, 0.36), rock * 0.85);
+        /* 边缘稍微暗一点，显得是个坡 */
+        snow *= 0.82 + 0.35 * (1.0 - r);
+        gl_FragColor = vec4(snow, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const ground = new THREE.Mesh(geo, mat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = GROUND_Y;
+  coverScene.add(ground);
+
+  /* 球底那一汪雪：贴着玻璃内壁，从雪地高度一直填到球底 */
+  const capT = Math.acos((GROUND_Y - GLOBE_C.y) / 1.19);
+  const mound = new THREE.Mesh(
+    new THREE.SphereGeometry(1.19, 64, 24, 0, Math.PI * 2, capT, Math.PI - capT),
+    new THREE.MeshStandardMaterial({ color: 0xe8f1ff, roughness: 0.95 })
+  );
+  mound.position.copy(GLOBE_C);
+  coverScene.add(mound);
+  coverMats.push(mat);
+}
+
+/* 松树：一根杆 + 几层锥 */
+const treeMat = new THREE.MeshStandardMaterial({
+  color: 0xdcebff, roughness: 0.7, metalness: 0.0, emissive: 0x1b2b4a, emissiveIntensity: 0.5,
+});
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0x445773, roughness: 0.9 });
+function makeTree(h) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.011, h * 0.26, 6), trunkMat);
+  trunk.position.y = h * 0.13;
+  g.add(trunk);
+  const layers = 5;
+  for (let i = 0; i < layers; i++) {
+    const k = i / (layers - 1);
+    const rr = h * (0.26 - 0.20 * k);
+    const hh = h * (0.34 - 0.06 * k);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(rr, hh, 8, 1), treeMat);
+    cone.position.y = h * (0.24 + k * 0.20);
+    cone.rotation.y = i * 1.1;
+    g.add(cone);
+  }
+  return g;
+}
+const TREES = [
+  [-0.62, 1.02, 0.52, 0.9], [-0.30, 0.72, -0.28, 0.8],
+  [0.55, 0.96, 0.34, 0.75], [0.16, 0.78, -0.55, 0.62],
+  [0.74, 0.70, -0.18, 0.5], [-0.06, 0.66, 0.30, 0.42],
+];
+for (const [x, r, z, h] of TREES) {
+  const t = makeTree(h);
+  const len = Math.hypot(x, r) || 1;
+  t.position.set((x / len) * Math.min(len, r), GROUND_Y, (z / len) * Math.min(len, r));
+  t.rotation.y = Math.random() * 6.28;
+  t.scale.setScalar(1 + Math.random() * 0.15);
+  coverScene.add(t);
+}
+
+/* 小屋：一点暖光 */
+{
+  const house = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.30, 0.18, 0.22),
+    new THREE.MeshStandardMaterial({ color: 0x6d5a48, roughness: 0.85 })
+  );
+  body.position.y = 0.09;
+  house.add(body);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(0.27, 0.16, 4, 1),
+    new THREE.MeshStandardMaterial({ color: 0xdfe9f8, roughness: 0.8 })
+  );
+  roof.position.y = 0.25;
+  roof.rotation.y = Math.PI / 4;
+  house.add(roof);
+
+  const winMat = new THREE.MeshBasicMaterial({ color: 0xffcb8a });
+  for (const dx of [-0.07, 0.07]) {
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(0.055, 0.055), winMat);
+    w.position.set(dx, 0.10, 0.112);
+    house.add(w);
+  }
+  const warm = new THREE.PointLight(0xffb877, 1.6, 1.5, 2.0);
+  warm.position.set(0, 0.12, 0.12);
+  house.add(warm);
+
+  house.position.set(0.30, GROUND_Y, 0.30);
+  house.rotation.y = -0.5;
+  house.scale.setScalar(0.92);
+  coverScene.add(house);
+}
+
+/* 球里的雪 */
+const coverSnow = (() => {
+  const N = 700;
+  const pos = new Float32Array(N * 3);
+  const seed = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rr = Math.sqrt(Math.random()) * 1.0;
+    pos[i * 3] = Math.cos(a) * rr;
+    pos[i * 3 + 1] = GROUND_Y + Math.random() * 1.15;
+    pos[i * 3 + 2] = Math.sin(a) * rr;
+    seed[i] = Math.random();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uPx: { value: 900 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+      attribute float aSeed;
+      uniform float uTime, uPx;
+      varying float vA;
+      void main(){
+        float s = aSeed;
+        vec3 p = position;
+        /* 一直往下落，落到地面就回到顶上 */
+        p.y = ${GROUND_Y.toFixed(2)} + mod(p.y - ${GROUND_Y.toFixed(2)} - uTime * (0.16 + 0.12 * s) + 1.15, 1.15);
+        p.x += sin(uTime * 0.55 + s * 40.0) * 0.05;
+        p.z += cos(uTime * 0.48 + s * 37.0) * 0.05;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp((0.006 + 0.010 * s) * uPx / max(0.5, -mv.z), 1.0, 26.0);
+        vA = 0.35 + 0.65 * s;
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+      varying float vA;
+      void main(){
+        float a = smoothstep(0.5, 0.05, length(gl_PointCoord - 0.5));
+        if (a < 0.02) discard;
+        gl_FragColor = vec4(vec3(0.92, 0.96, 1.0), a * vA * 0.85);
+      }
+    `,
+  });
+  const pts = new THREE.Points(g, m);
+  pts.frustumCulled = false;
+  coverScene.add(pts);
+  coverMats.push(m);
+  return pts;
+})();
+
+/* 玻璃球：一圈菲涅尔边 + 两块高光 */
+const glassGroup = new THREE.Group();
+{
+  const glassMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+    vertexShader: `
+      varying vec3 vN, vV;
+      void main(){
+        vN = normalize(normalMatrix * normal);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vV = -mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+      varying vec3 vN, vV;
+      void main(){
+        float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.2);
+        vec3 c = mix(vec3(0.30, 0.52, 0.86), vec3(1.0), f);
+        gl_FragColor = vec4(c, f * 0.55 + 0.03);
+      }
+    `,
+  });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R, 64, 48), glassMat);
+  shell.position.copy(GLOBE_C);
+  glassGroup.add(shell);
+
+  /* 两块柔光：像参考图里玻璃上的高光 */
+  const hiTex = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const g2 = cv.getContext('2d');
+    const grd = g2.createRadialGradient(64, 64, 2, 64, 64, 62);
+    grd.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grd.addColorStop(0.5, 'rgba(255,255,255,0.35)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g2.fillStyle = grd;
+    g2.beginPath();
+    g2.ellipse(64, 64, 62, 44, -0.5, 0, 6.283);
+    g2.fill();
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  for (const [sx, sy, sc] of [[-0.52, 0.62, 0.52], [0.66, -0.62, 0.16]]) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: hiTex, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    sp.position.set(GLOBE_C.x + sx, GLOBE_C.y + sy, sx > 0 ? 0.30 : 0.55);
+    sp.scale.set(sc, sc * 0.8, 1);
+    glassGroup.add(sp);
+  }
+  coverScene.add(glassGroup);
+}
+
+coverScene.add(new THREE.HemisphereLight(0x9dc0ff, 0x0b1220, 1.1));
+{
+  const d1 = new THREE.DirectionalLight(0xbcd4ff, 1.5);
+  d1.position.set(-2.4, 4.2, 2.6);
+  coverScene.add(d1);
+  const d2 = new THREE.DirectionalLight(0x6d90d8, 0.9);
+  d2.position.set(2.8, 1.6, -2.2);
+  coverScene.add(d2);
+}
+
+/* 进入：镜头钻进雪球 */
+let coverT = 0;
+let warping = false;
+function startWarp() {
+  if (warping || entered) return;
+  warping = true;
+  entered = true;
+  sound.enable(true);
+  el.sound.classList.remove('muted');
+  el.entry.classList.add('gone');
+  document.body.classList.add('entered');
+}
+
+/* ---- 封面 → 展厅 的切换 ---- */
+let mode = (CLEAN || LOCK_T !== null) ? 'scene' : 'cover';
+let coverTime = 0;
+let warpT = 0;
+
+const veil = document.createElement('div');
+veil.id = 'veil';
+document.body.appendChild(veil);
+
+function updateCover(dt, t) {
+  coverSnow.material.uniforms.uTime.value = t;
+
+  if (warping) {
+    warpT += dt;
+    const k = Math.min(1, warpT / 1.55);
+    const e = k * k * (3 - 2 * k);
+    coverCam.position.z = 5.98 - e * 5.0;
+    coverCam.position.y = 1.92 + e * 0.02;
+    coverCam.fov = 32 + e * 26;
+    coverCam.updateProjectionMatrix();
+    coverCam.lookAt(GLOBE_C.x, GLOBE_C.y - 0.03, 0);
+    if (k > 0.72) veil.classList.add('on');
+    if (k >= 1) { mode = 'scene'; setTimeout(() => veil.classList.remove('on'), 60); }
+  } else {
+    /* 没人碰的时候：极慢地左右看，球自己也在轻轻转 */
+    const sway = Math.sin(t * 0.32) * 0.34;
+    const bob = Math.sin(t * 0.62) * 0.015;
+    coverCam.position.set(sway, 1.90 + bob, 5.98);
+    coverCam.lookAt(GLOBE_C.x + sway * 0.12, 1.66, 0);
+    glassGroup.rotation.y = Math.sin(t * 0.21) * 0.12;
+  }
+
+  coverSnow.material.uniforms.uPx.value =
+    (innerHeight * DPR) / (2 * Math.tan((coverCam.fov * Math.PI) / 360));
+}
+
+/* 点雪球进馆：整屏都算 */
+addEventListener('pointerdown', (e) => {
+  if (mode !== 'cover' || warping) return;
+  if (e.target.closest('#sound')) return;
+  startWarp();
+}, true);
+
 /* ------------------------------------------------------------ 主循环 */
 const clock = new THREE.Clock();
 let time = 0;
@@ -1281,6 +1660,8 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  coverCam.aspect = camera.aspect;
+  coverCam.updateProjectionMatrix();
   PX_SCALE = (innerHeight * DPR) / (2 * Math.tan((camera.fov * Math.PI) / 360));
   U.uPxScale.value = PX_SCALE;
 }
@@ -1303,6 +1684,15 @@ function updateVel(i, x, z, dt) {
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
+
+  /* 封面：只看雪球 */
+  if (mode === 'cover') {
+    coverTime += dt;
+    updateCover(dt, coverTime);
+    renderer.render(coverScene, coverCam);
+    return;
+  }
+
   time += dt;
   U.uTime.value = time;
 
