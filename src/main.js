@@ -1570,12 +1570,44 @@ coverScene.add(new THREE.HemisphereLight(0x9dc0ff, 0x0b1220, 1.1));
 const mode = (CLEAN || LOCK_T !== null || EXHIBITION) ? 'scene' : 'cover';
 let coverTime = 0;
 
-function updateCover(t) {
-  const sway = Math.sin(t * 0.32) * 0.34;
-  const bob = Math.sin(t * 0.62) * 0.015;
-  coverCam.position.set(sway, 1.90 + bob, 5.98);
-  coverCam.lookAt(GLOBE_C.x + sway * 0.12, 1.66, 0);
-  glassGroup.rotation.y = Math.sin(t * 0.21) * 0.12;
+/* ---- 雪球 → 雪村：推进玻璃球，落黑，再进村 ---- */
+let warping = false;
+let warpT = 0;
+let warped = false;
+
+const veil = document.createElement('div');
+veil.id = 'veil';
+document.body.appendChild(veil);
+
+function startWarp() {
+  if (warping || warped) return;
+  if (typeof mode !== 'undefined' && mode !== 'cover') return;
+  warping = true;
+  el.entry.classList.add('gone');   /* 只收掉入口文字，展厅 HUD 不进村就别露出来 */
+}
+
+function updateCover(dt, t) {
+  if (warping) {
+    /* 镜头钻进玻璃：z 5.98 → 0.98，fov 32 → 58，越推越快 */
+    warpT += dt;
+    const k = Math.min(1, warpT / 1.55);
+    const e = k * k * (3 - 2 * k);
+    coverCam.position.set(0, 1.90 + e * 0.02, 5.98 - e * 5.0);
+    coverCam.fov = 32 + e * 26;
+    coverCam.updateProjectionMatrix();
+    coverCam.lookAt(GLOBE_C.x, GLOBE_C.y - 0.03, 0);
+    if (k > 0.7) veil.classList.add('on');
+    if (k >= 1 && !warped) {
+      warped = true;
+      location.href = './village/index.html';
+    }
+  } else {
+    const sway = Math.sin(t * 0.32) * 0.34;
+    const bob = Math.sin(t * 0.62) * 0.015;
+    coverCam.position.set(sway, 1.90 + bob, 5.98);
+    coverCam.lookAt(GLOBE_C.x + sway * 0.12, 1.66, 0);
+    glassGroup.rotation.y = Math.sin(t * 0.21) * 0.12;
+  }
 
   const snowUniforms = coverSnow.material.uniforms;
   snowUniforms.uTime.value = t;
@@ -1621,7 +1653,7 @@ function tick() {
   /* 封面：只看雪球 */
   if (mode === 'cover') {
     coverTime += dt;
-    updateCover(coverTime);
+    updateCover(dt, coverTime);
     renderer.render(coverScene, coverCam);
     return;
   }
@@ -1717,6 +1749,15 @@ function tick() {
   }
 
   renderer.render(scene, camera);
+}
+
+const goLink = document.getElementById('go');
+if (goLink) {
+  goLink.addEventListener('click', (e) => {
+    if (mode !== 'cover') return;
+    e.preventDefault();
+    startWarp();
+  });
 }
 
 renderer.setAnimationLoop(tick);

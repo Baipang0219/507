@@ -180,6 +180,13 @@
   #controls input{display:block;width:100%;accent-color:#d4e9ff;cursor:ew-resize;touch-action:none}
   #controls .range-ends{display:flex;justify-content:space-between}
   body.in-gallery :is(#temp,#hint,#readout){display:none}
+
+  /* 转场黑幕：推近雪球之后盖住，再进村 */
+  #veil{
+    position:fixed;inset:0;background:#070b16;opacity:0;pointer-events:none;
+    transition:opacity .45s ease;z-index:30;
+  }
+  #veil.on{opacity:1;}
 </style>
 </head>
 <body>
