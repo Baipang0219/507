@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1730">
+  <title>雪落山村 · 一场关于雪的数字艺术展</title>
+  <link rel="stylesheet" href="games.css">
+  <style>
+    :root{color-scheme:dark;--cream:#eef3ff;--muted:#c5d4ee;--line:rgba(207,228,255,.25)}
+    *{box-sizing:border-box}
+    html,body{margin:0;min-height:100%;background:#0e1730}
+    body{font-family:"Songti SC","STSong","Noto Serif SC",serif;color:var(--cream)}
+    button{font:inherit;color:inherit;cursor:pointer}
+    button:focus-visible{outline:2px solid #fff;outline-offset:5px}
+    .experience{position:relative;min-height:100svh;overflow:hidden;isolation:isolate;background:#2d477e}
+    canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-3;touch-action:pan-y}
+    .shade{position:absolute;inset:0;z-index:-2;pointer-events:none;background:linear-gradient(90deg,rgba(8,13,31,.58),transparent 58%),linear-gradient(180deg,rgba(10,15,32,.44),transparent 25%,transparent 65%,rgba(10,14,29,.75))}
+    .frame{position:relative;min-height:100svh;display:flex;flex-direction:column;padding:30px 5.2vw 27px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:20px}
+    .brand{display:flex;align-items:center;gap:12px}
+    .brand-mark{width:33px;height:33px;border:1px solid rgba(255,255,255,.7);border-radius:50%;display:grid;place-items:center;font-size:19px;line-height:1}
+    .brand-name{font-size:13px;letter-spacing:.3em;white-space:nowrap}
+    .header-right{display:flex;align-items:center;gap:22px;font-family:Arial,sans-serif;font-size:10px;letter-spacing:.18em;color:#dce6fb}
+    .header-right .journey-label,.sound{border:1px solid var(--line);border-radius:30px;padding:9px 14px}
+    .sound{background:rgba(15,23,45,.25);font-size:11px;letter-spacing:.1em;white-space:nowrap}
+    .sound-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    main{flex:1;display:flex;align-items:center;padding:55px 0 100px}
+    .intro{max-width:510px;margin-top:-3vh}
+    .eyebrow{display:flex;align-items:center;gap:12px;font-family:Arial,sans-serif;font-size:10px;letter-spacing:.24em;color:#e1eaff}
+    .eyebrow:before{content:"";width:31px;height:1px;background:#cedcf5}
+    h1{font-size:clamp(54px,7vw,104px);font-weight:400;letter-spacing:.12em;line-height:1.15;margin:23px 0 17px;text-shadow:0 3px 28px rgba(0,0,0,.2)}
+    .subtitle{font-size:clamp(14px,1.35vw,17px);letter-spacing:.27em;line-height:2;color:#edf1fb}
+    .description{max-width:390px;margin:26px 0 0;color:#d5e0f3;font-size:13px;line-height:2.2;letter-spacing:.09em}
+    .hint{display:flex;align-items:center;gap:10px;margin-top:31px;color:#dce8ff;font-size:11px;letter-spacing:.14em}
+    .village-actions{display:flex;flex-wrap:wrap;gap:0 12px}
+    .exhibition-link{display:inline-flex;align-items:center;gap:16px;text-decoration:none;color:#0e1730;background:var(--phase-snow,#cfe4ff);transition:background .7s ease}
+    .exhibition-link:hover{color:#0e1730;background:#fff}
+    .exhibition-link:focus-visible{outline:2px solid #fff;outline-offset:5px}
+    .hint-icon{display:inline-grid;place-items:center;width:25px;height:25px;border:1px solid rgba(255,255,255,.55);border-radius:50%;font-family:Arial;font-size:15px}
+    .side-label{position:absolute;right:5.2vw;top:43%;writing-mode:vertical-rl;font-size:11px;letter-spacing:.35em;color:rgba(241,246,236,.8)}
+    .side-label:before{content:"";display:inline-block;height:44px;width:1px;background:rgba(255,255,255,.6);margin:0 auto 15px}
+    .bottom{display:grid;grid-template-columns:220px 1fr auto;align-items:end;gap:40px}
+    .chapter{display:flex;gap:15px;align-items:baseline}
+    .chapter-no{font-size:43px;line-height:1;color:#f7f3ff}
+    .chapter-copy{font-size:11px;letter-spacing:.14em;line-height:1.8}
+    .chapter-copy small{display:block;color:#c1cee8;font:9px/2 Arial,sans-serif;letter-spacing:.18em}
+    .timeline{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+    .timeline:before{content:"";height:1px;background:rgba(241,246,240,.3);position:absolute;top:5px;left:5px;right:5px}
+    .stage{position:relative;text-align:left;background:none;border:0;padding:24px 12px 0 0;min-width:0}
+    .stage:before{content:"";position:absolute;top:1px;left:0;width:9px;height:9px;border-radius:50%;background:#a3b6d7;transition:background .3s,box-shadow .3s}
+    .stage[aria-pressed="true"]:before{background:var(--phase-glow,#9fbfee);box-shadow:0 0 0 5px rgba(255,255,255,.2)}
+    .stage strong{display:block;font-weight:400;font-size:14px;letter-spacing:.18em;color:#becbe5;transition:color .3s}
+    .stage[aria-pressed="true"] strong{color:#fff}
+    .stage small{display:block;margin-top:7px;font:9px Arial,sans-serif;letter-spacing:.14em;color:#c3cee4}
+    .play{display:flex;align-items:center;gap:10px;border:0;background:none;padding:0 0 4px;white-space:nowrap;font-size:11px;letter-spacing:.13em}
+    .play-icon{display:grid;place-items:center;border:1px solid rgba(255,255,255,.65);width:36px;height:36px;border-radius:50%;font:13px Arial,sans-serif}
+    @media(max-width:700px){
+      .frame{padding:23px 24px 25px}.header-right span{display:none}.sound{padding:8px 10px}
+      main{align-items:flex-start;padding:15vh 0 70px}.intro{margin:0}.description{max-width:300px;font-size:12px}
+      h1{font-size:clamp(52px,13vw,78px)}.side-label{right:24px;top:41%}
+      .bottom{grid-template-columns:1fr auto;gap:22px}.chapter{grid-column:1/-1}.chapter-no{font-size:33px}
+      .timeline{min-width:0}.stage strong{font-size:12px}.stage small{font-size:8px;letter-spacing:.05em}.play{font-size:0}.play-icon{font-size:13px}
+      .shade{background:linear-gradient(180deg,rgba(8,13,31,.47),rgba(8,13,31,.13) 55%,rgba(10,14,29,.78))}
+    }
+    @media(prefers-reduced-motion:reduce){.stage:before,.stage strong{transition:none}}
+  </style>
+</head>
+<body>
+  <div class="experience">
+    <canvas id="landscape" aria-label="东北山村的动态雪景，随展览章节变化"></canvas>
+    <div class="shade"></div>
+    <div class="frame">
+      <header>
+        <div class="brand"><span class="brand-mark" aria-hidden="true">❄</span><span class="brand-name">雪落山村</span></div>
+        <div class="header-right"><span>AN INTERACTIVE EXHIBITION</span><span class="journey-label">一场关于雪的旅行</span><button class="sound" id="sound" aria-pressed="false">开启声音</button></div>
+      </header>
+      <div class="sound-status" id="sound-status" role="status"></div>
+      <main>
+        <div class="intro">
+          <div class="eyebrow">A WINTER'S JOURNEY &nbsp; / &nbsp; 01 — 03</div>
+          <h1>雪落山村</h1>
+          <div class="subtitle">在一场雪里，遇见时光。</div>
+          <p class="description" id="description">第一片雪花落下来，山村慢慢安静。循着雪的足迹，走进东北冬日里的一段温柔时光。</p>
+          <div class="hint"><span class="hint-icon" aria-hidden="true">↗</span><span>移动指针，与风雪相遇</span></div>
+          <div class="village-actions">
+            <a class="open-games exhibition-link" href="../index.html?view=exhibition">体验展览 <span aria-hidden="true">→</span></a>
+            <button class="open-games" id="open-games">进入互动展区 <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+      </main>
+      <div class="side-label" aria-hidden="true">东北 · 冬日山村</div>
+      <div class="bottom">
+        <div class="chapter" aria-live="polite"><span class="chapter-no" id="chapter-number">01</span><span class="chapter-copy"><span id="chapter-name">初雪 · 静候</span><small id="chapter-en">THE FIRST SNOW</small></span></div>
+        <nav class="timeline" aria-label="选择展览章节">
+          <button class="stage" data-stage="0" aria-pressed="true"><strong>初雪</strong><small>FIRST SNOW</small></button>
+          <button class="stage" data-stage="1" aria-pressed="false"><strong>漫雪</strong><small>SNOWFALL</small></button>
+          <button class="stage" data-stage="2" aria-pressed="false"><strong>雪融</strong><small>THE THAW</small></button>
+        </nav>
+        <button class="play" id="play" aria-label="暂停自动播放"><span class="play-icon" aria-hidden="true">Ⅱ</span><span id="play-text">自动播放</span></button>
+      </div>
+    </div>
+  </div>
+  <dialog class="games-dialog" id="games-dialog" aria-labelledby="games-title">
+    <div class="games-header">
+      <div><p class="games-kicker">A LITTLE WINTER ADVENTURE</p><h2 id="games-title">雪里的五个故事</h2></div>
+      <button class="games-close" id="close-games" aria-label="关闭互动展区">×</button>
+    </div>
+    <nav class="games-tabs" aria-label="选择小游戏">
+      <button data-game="trail">初雪寻迹</button><button data-game="flakes">接住雪花</button><button data-game="snowman">堆雪人</button><button data-game="lights">雪夜点灯</button><button data-game="thaw">雪融寻春</button>
+    </nav>
+    <div class="game-heading"><div><p id="game-chapter"></p><h3 id="game-title"></h3></div><div class="game-tools"><button id="game-sound" class="reset-game" aria-pressed="false">开启声音</button><button id="reset-game" class="reset-game">重新开始 ↺</button></div></div>
+    <p class="game-instruction" id="game-instruction"></p>
+    <div class="game-board" id="game-board"></div>
+    <div class="game-actions" id="game-actions"></div>
+    <p class="game-message" id="game-message" role="status" aria-live="polite"></p>
+    <p class="games-footer">点击或触碰画面中的元素，与冬天一起玩耍。</p>
+  </dialog>
+  <script type="module">
+    import { phasePalette } from '../src/palette.js';
+
+    (() => {
+      const rgb = (color) => [color >> 16, color >> 8 & 255, color & 255];
+      const palette = Object.values(phasePalette).map((phase) =>
+        Object.fromEntries(Object.entries(phase).map(([name, color]) => [name, rgb(color)]))
+      );
+      const blend = (a, b, weight) => a.map((channel, i) => Math.round(channel + (b[i] - channel) * weight));
+      const rgba = (color, alpha = 1) => `rgba(${color.join(',')},${alpha})`;
+      let tone = palette[0];
+      const canvas = document.getElementById('landscape');
+      const ctx = canvas.getContext('2d');
+      const stages = [
+        {name:'初雪 · 静候', en:'THE FIRST SNOW', description:'第一片雪花落下来，山村慢慢安静。循着雪的足迹，走进东北冬日里的一段温柔时光。', snow:.23, cover:.36, warmth:0},
+        {name:'漫雪 · 入梦', en:'A WORLD IN WHITE', description:'雪越下越密，屋檐、山坡与小路都披上了白。推开窗，听风把整个村庄轻轻拥抱。', snow:1, cover:1, warmth:.5},
+        {name:'雪融 · 新生', en:'THE THAW', description:'日光渐暖，积雪悄悄消融。屋檐下滴落的水，唤醒了山村里下一个季节的故事。', snow:0, cover:.07, warmth:1}
+      ];
+      const buttons = [...document.querySelectorAll('.stage')];
+      const play = document.getElementById('play');
+      const soundButton = document.getElementById('sound');
+      const soundStatus = document.getElementById('sound-status');
+      const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let stage = 0, playing = !reduceMotion, changedAt = performance.now(), last = changedAt;
+      const { snow, cover, warmth } = stages[0];
+      const current = { snow, cover, warmth };
+      let width, height, scale, ox, oy, pointer = {x:.5, y:.5, strength:0};
+      let audioContext, soundEnabled = false;
+      let villageSnowman = null;
+      const walker = {x:940, direction:1, elapsed:0, steps:0};
+      const footprints = [];
+      const flakes = Array.from({length:340}, () => ({x:Math.random(), y:Math.random(), size:Math.random(), speed:.3+Math.random()*.7, phase:Math.random()*7}));
+      const smoke = Array.from({length:12}, (_,i) => i/12);
+      function selectStage(index) {
+        stage = index;
+        changedAt = performance.now();
+        const data = stages[index];
+        const root = document.documentElement.style;
+        for (const name of ['top', 'haze', 'floor', 'glow', 'snow']) {
+          root.setProperty(`--phase-${name}`, rgba(palette[index][name]));
+        }
+        document.getElementById('chapter-number').textContent = String(index+1).padStart(2,'0');
+        document.getElementById('chapter-name').textContent = data.name;
+        document.getElementById('chapter-en').textContent = data.en;
+        document.getElementById('description').textContent = data.description;
+        buttons.forEach((button,i) => button.setAttribute('aria-pressed', String(i === index)));
+      }
+      function updatePlay() {
+        play.setAttribute('aria-label', playing ? '暂停自动播放' : '开始自动播放');
+        play.querySelector('.play-icon').textContent = playing ? 'Ⅱ' : '▶';
+        document.getElementById('play-text').textContent = playing ? '自动播放' : '播放旅程';
+      }
+      buttons.forEach((button,i) => button.addEventListener('click', () => { selectStage(i); playing = false; updatePlay(); }));
+      play.addEventListener('click', () => { playing = !playing; changedAt = performance.now(); updatePlay(); });
+      soundButton.addEventListener('click', async () => {
+        if (soundEnabled) {
+          soundEnabled = false;
+          soundButton.setAttribute('aria-pressed','false');
+          soundButton.textContent = '开启声音';
+          soundStatus.textContent = '声音已关闭';
+          return;
+        }
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) {
+          soundStatus.textContent = '当前浏览器不支持声音播放';
+          soundButton.textContent = '声音不可用';
+          return;
+        }
+        try {
+          audioContext ||= new AudioContext();
+          await audioContext.resume();
+          if (audioContext.state !== 'running') throw new Error('Audio context did not start');
+          soundEnabled = true;
+          soundButton.setAttribute('aria-pressed','true');
+          soundButton.textContent = '关闭声音';
+          soundStatus.textContent = reduceMotion ? '声音已开启；由于减少动态效果设置，人物保持静止' : '声音已开启';
+        } catch (error) {
+          console.error('无法开启声音', error);
+          soundStatus.textContent = '无法开启声音，请检查浏览器声音设置后重试';
+          soundButton.textContent = '声音开启失败，重试';
+        }
+      });
+      function snowStep() {
+        if (!soundEnabled || !audioContext || audioContext.state !== 'running') return;
+        const duration = .19;
+        const buffer = audioContext.createBuffer(1, Math.ceil(audioContext.sampleRate * duration), audioContext.sampleRate);
+        const samples = buffer.getChannelData(0);
+        for (let i=0;i<samples.length;i++) {
+          const t=i/audioContext.sampleRate;
+          const crunch=Math.exp(-t*18) + .4*Math.exp(-Math.abs(t-.055)*85);
+          samples[i]=(Math.random()*2-1)*crunch;
+        }
+        const source=audioContext.createBufferSource();
+        const filter=audioContext.createBiquadFilter();
+        const gain=audioContext.createGain();
+        source.buffer=buffer;
+        filter.type='bandpass';filter.frequency.value=1300;filter.Q.value=.55;
+        gain.gain.value=.18*(.55+current.cover*.45);
+        source.connect(filter);filter.connect(gain);gain.connect(audioContext.destination);
+        source.start();
+      }
+      document.addEventListener('snow-game-stage', event => {
+        selectStage(event.detail);
+        playing = false;
+        updatePlay();
+      });
+      document.addEventListener('snow-game-step', snowStep);
+      document.addEventListener('snow-game-snowman', event => { villageSnowman = event.detail; });
+      document.addEventListener('snow-game-spring', event => {
+        if (!soundEnabled || !audioContext || audioContext.state !== 'running') return;
+        const now = audioContext.currentTime;
+        const tone = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        tone.type = 'sine';
+        tone.frequency.setValueAtTime([650,780,520,880][event.detail],now);
+        tone.frequency.exponentialRampToValueAtTime([900,1050,680,1150][event.detail],now+.18);
+        gain.gain.setValueAtTime(.0001,now);
+        gain.gain.exponentialRampToValueAtTime(.065,now+.03);
+        gain.gain.exponentialRampToValueAtTime(.0001,now+.3);
+        tone.connect(gain);gain.connect(audioContext.destination);
+        tone.start(now);tone.stop(now+.31);
+      });
+      function resize() {
+        width = innerWidth; height = innerHeight;
+        const ratio = Math.min(devicePixelRatio || 1, 2);
+        canvas.width = width * ratio; canvas.height = height * ratio;
+        ctx.setTransform(ratio,0,0,ratio,0,0);
+        // Keep the landscape composition filled on both portrait and landscape screens.
+        scale = Math.max(width/1440, height/900);
+        ox = width < 700 ? width/2-1075*scale : (width-1440*scale)/2;
+        oy = (height-900*scale)/2;
+      }
+      addEventListener('resize',resize);
+      addEventListener('pointermove', e => { pointer.x=e.clientX/width; pointer.y=e.clientY/height; pointer.strength=1; });
+      addEventListener('pointerdown', e => { pointer.x=e.clientX/width; pointer.y=e.clientY/height; pointer.strength=1; });
+      function path(points, fill) {
+        ctx.beginPath(); ctx.moveTo(points[0][0],points[0][1]);
+        for(let i=1;i<points.length;i++) ctx.lineTo(points[i][0],points[i][1]);
+        ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
+      }
+      function hill(y, color, points) { path([[0,900],[0,y],...points,[1440,y],[1440,900]],color); }
+      function tree(x,y,s, color, snow) {
+        ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+        ctx.strokeStyle=rgba(tone.top);ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-95);ctx.stroke();
+        for(let i=0;i<4;i++){
+          let yy=-105+i*19, w=19+i*9;
+          path([[0,yy-28],[-w,yy+22],[w,yy+22]],color);
+          if(snow>0.08){ctx.strokeStyle=rgba(tone.snow, snow*.85);ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-w*.8,yy+16);ctx.quadraticCurveTo(0,yy+23,w*.8,yy+16);ctx.stroke();}
+        }
+        ctx.restore();
+      }
+      function house(x,y,s,cover,lit=true) {
+        ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+        // Ground shadow and warm plaster walls.
+        ctx.fillStyle=rgba(tone.top,.28);ctx.beginPath();ctx.ellipse(17,5,111,12,0,0,Math.PI*2);ctx.fill();
+        path([[-80,-70],[57,-70],[57,0],[-80,0]],rgba(blend(tone.floor,tone.snow,.38)));
+        path([[57,-70],[103,-88],[103,-18],[57,0]],rgba(blend(tone.floor,tone.snow,.23)));
+        path([[-93,-70],[-46,-117],[48,-117],[67,-70]],rgba(tone.floor));
+        path([[48,-117],[90,-127],[112,-88],[67,-70]],rgba(blend(tone.top,tone.floor,.65)));
+        ctx.strokeStyle=rgba(tone.snow,cover);ctx.lineWidth=2+cover*15;ctx.lineCap='round';
+        ctx.beginPath();ctx.moveTo(-91,-70);ctx.lineTo(-45,-117);ctx.lineTo(48,-117);ctx.lineTo(67,-70);ctx.moveTo(49,-117);ctx.lineTo(90,-127);ctx.lineTo(111,-88);ctx.stroke();
+        ctx.fillStyle=rgba(tone.top);ctx.fillRect(-21,-47,24,47);
+        for(const wx of [-62,17]) {
+          ctx.fillStyle=rgba(tone.top);ctx.fillRect(wx,-46,25,24);
+          ctx.fillStyle=rgba(lit ? tone.glow : blend(tone.haze,tone.snow,.36));ctx.fillRect(wx+3,-43,19,18);
+          ctx.strokeStyle=rgba(tone.floor);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(wx+12.5,-43);ctx.lineTo(wx+12.5,-25);ctx.moveTo(wx+3,-34);ctx.lineTo(wx+22,-34);ctx.stroke();
+        }
+        ctx.fillStyle=rgba(tone.floor);ctx.fillRect(22,-137,11,22);
+        ctx.restore();
+      }
+      function drawWalker(dt) {
+        if (!reduceMotion) {
+          walker.x += walker.direction*dt*.019;
+          if (walker.x >= 1190 || walker.x <= 900) {
+            walker.x = Math.max(900,Math.min(1190,walker.x));
+            walker.direction *= -1;
+          }
+          walker.elapsed += dt;
+          if (walker.elapsed >= 650) {
+            walker.elapsed -= 650;
+            walker.steps++;
+            footprints.push({x:walker.x, y:712+(walker.steps%2)*4, age:0});
+            if (footprints.length > 18) footprints.shift();
+            if (!document.getElementById('games-dialog').open) snowStep();
+          }
+        }
+        for (const print of footprints) {
+          print.age += dt;
+          ctx.fillStyle=`rgba(103,130,121,${Math.max(0,.35*(1-print.age/20000))})`;
+          ctx.beginPath();ctx.ellipse(print.x,print.y,5,2,0,0,Math.PI*2);ctx.fill();
+        }
+        while (footprints.length && footprints[0].age > 20000) footprints.shift();
+        const stride=reduceMotion ? 0 : Math.sin(walker.elapsed/650*Math.PI*2)*8;
+        ctx.save();ctx.translate(walker.x,710);ctx.scale(walker.direction,1);
+        ctx.fillStyle='rgba(59,76,68,.22)';ctx.beginPath();ctx.ellipse(0,3,14,4,0,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle=rgba(tone.top);ctx.lineWidth=5;ctx.lineCap='round';
+        ctx.beginPath();ctx.moveTo(-2,-22);ctx.lineTo(-5-stride,0);ctx.moveTo(2,-22);ctx.lineTo(5+stride,0);ctx.stroke();
+        path([[-9,-49],[7,-49],[12,-20],[-11,-20]],'#8b5145');
+        ctx.strokeStyle='#74463d';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(6,-44);ctx.lineTo(12+stride*.3,-29);ctx.stroke();
+        ctx.fillStyle='#d2aa8c';ctx.beginPath();ctx.arc(0,-54,7,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle=rgba(tone.haze);ctx.beginPath();ctx.arc(0,-58,7,Math.PI,0);ctx.lineTo(7,-56);ctx.lineTo(-7,-56);ctx.fill();
+        ctx.fillStyle='#dfc5a5';ctx.fillRect(-8,-49,17,3);
+        ctx.restore();
+      }
+      function drawVillageSnowman() {
+        if (!villageSnowman) return;
+        ctx.save();ctx.translate(1175,724);
+        ctx.fillStyle=rgba(tone.snow);ctx.beginPath();ctx.arc(0,-11,11,0,Math.PI*2);ctx.arc(0,-27,8,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='#735d48';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-8,-14);ctx.lineTo(-17,-21);ctx.moveTo(8,-14);ctx.lineTo(17,-21);ctx.stroke();
+        ctx.fillStyle=villageSnowman.scarf==='blue'?'#4b7991':'#a65a50';ctx.fillRect(-8,-22,16,4);
+        ctx.fillStyle=rgba(tone.top);ctx.fillRect(-4,-29,2,2);ctx.fillRect(2,-29,2,2);
+        ctx.restore();
+      }
+      function draw(time,dt) {
+        const target=stages[stage];
+        const easing=reduceMotion ? 1 : 1-Math.exp(-dt/480);
+        for(const key of ['snow','cover','warmth']) current[key]+=(target[key]-current[key])*easing;
+        const phase = current.warmth * 2;
+        const from = Math.min(1, Math.floor(phase));
+        tone = Object.fromEntries(Object.keys(palette[from]).map((name) =>
+          [name, blend(palette[from][name], palette[from+1][name], phase-from)]
+        ));
+        ctx.clearRect(0,0,width,height);
+        ctx.save();ctx.translate(ox,oy);ctx.scale(scale,scale);
+        let sky=ctx.createLinearGradient(0,0,0,900);
+        sky.addColorStop(0,rgba(tone.top));
+        sky.addColorStop(.58,rgba(tone.haze));
+        sky.addColorStop(1,rgba(blend(tone.haze,tone.snow,.37)));
+        ctx.fillStyle=sky;ctx.fillRect(0,0,1440,900);
+        // Diffused winter sun.
+        let glow=ctx.createRadialGradient(1110,180,4,1110,180,230);
+        glow.addColorStop(0,rgba(tone.glow,.45+current.warmth*.42));
+        glow.addColorStop(1,rgba(tone.glow,0));
+        ctx.fillStyle=glow;ctx.fillRect(850,0,520,420);
+        hill(450,rgba(blend(tone.haze,tone.snow,.25)),[[0,398],[140,350],[240,367],[345,280],[452,360],[560,306],[686,390],[810,315],[928,365],[1050,275],[1164,357],[1270,312],[1440,385]]);
+        hill(492,rgba(blend(tone.haze,tone.snow,.12)),[[0,450],[160,406],[280,431],[405,369],[500,420],[645,366],[756,429],[890,379],[1008,424],[1137,356],[1265,420],[1440,369]]);
+        hill(575,rgba(blend(tone.floor,tone.snow,.42)),[[0,505],[160,480],[290,517],[425,454],[560,500],[690,463],[840,511],[1000,454],[1150,497],[1300,461],[1440,503]]);
+        hill(650,rgba(blend(tone.floor,tone.snow,.58)),[[0,579],[180,548],[360,578],[510,526],[660,567],[850,533],[1030,570],[1200,515],[1440,550]]);
+        // A distant dark tree line gives the snowy roofs depth.
+        for(let i=0;i<62;i++){let x=i*26-30, y=586+Math.sin(i*.68)*15;tree(x,y,.23+(i%4)*.035,rgba(blend(tone.top,tone.floor,.78)),current.cover*.7);}
+        hill(770,rgba(blend(tone.floor,tone.snow,.51+current.cover*.2)),[[0,682],[170,635],[360,657],[515,620],[700,663],[860,622],[1060,650],[1230,602],[1440,635]]);
+        // Exposed paths and puddles become visible as the snow recedes.
+        const thaw = Math.max(0, current.warmth * 2 - 1);
+        for (const [x,y,rx,ry] of [[875,798,66,9],[1175,815,83,12],[1058,869,44,6],[1270,760,38,5]]) {
+          ctx.beginPath();
+          ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+          ctx.fillStyle=rgba(tone.top,thaw*.52);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(x-rx*.12,y-ry*.12,rx*.56,ry*.35,0,Math.PI,Math.PI*2);
+          ctx.strokeStyle=rgba(tone.glow,thaw*.64);
+          ctx.lineWidth=2;
+          ctx.stroke();
+        }
+        // Village sits slightly right of centre, leaving room for the exhibition text.
+        tree(705,690,.85,rgba(blend(tone.top,tone.floor,.42)),current.cover);
+        tree(1390,687,1.05,rgba(blend(tone.top,tone.floor,.42)),current.cover);
+        house(885,669,.67,current.cover);
+        house(1150,673,.85,current.cover);
+        house(1020,742,1.12,current.cover);
+        house(1300,745,.72,current.cover);
+        tree(765,746,.75,rgba(blend(tone.top,tone.floor,.42)),current.cover);
+        tree(1405,775,1.25,rgba(blend(tone.top,tone.floor,.42)),current.cover);
+        // A curving snow-covered path leads into the village.
+        ctx.beginPath();ctx.moveTo(955,900);ctx.bezierCurveTo(970,835,1060,799,1070,747);ctx.bezierCurveTo(1077,800,1045,844,1100,900);ctx.closePath();
+        ctx.fillStyle=rgba(tone.floor,.23+current.warmth*.17);ctx.fill();
+        ctx.strokeStyle=rgba(tone.top,.48);ctx.lineWidth=3;
+        for(let i=0;i<8;i++){let x=795+i*45,y=755+Math.sin(i*.4)*4;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-30);ctx.moveTo(x,y-22);ctx.lineTo(x+45,y-24);ctx.stroke();}
+        drawVillageSnowman();
+        drawWalker(dt);
+        tree(145,825,1.45,rgba(blend(tone.top,tone.floor,.42)),current.cover);
+        tree(35,760,1,rgba(blend(tone.top,tone.floor,.42)),current.cover);
+        // A faint wisp above the chimney.
+        for(const p of smoke){const q=(p+time/18000)%1;ctx.beginPath();ctx.fillStyle=rgba(tone.snow,(1-q)*.15);ctx.arc(1045+q*28+Math.sin(q*7)*8,590-q*100,4+q*15,0,Math.PI*2);ctx.fill();}
+        ctx.restore();
+        const snowfall = current.snow;
+        const storm = Math.max(0, (snowfall-.23)/.77);
+        const count=Math.round(snowfall*flakes.length);
+        for(let i=0;i<count;i++){
+          const f=flakes[i];
+          const step = reduceMotion ? 0 : dt/1000;
+          f.y+=step*(.028+f.speed*.04+storm*.13);
+          f.x+=step*(.005+storm*.105+pointer.strength*(pointer.x-.5)*.045);
+          if(f.y>1.03){f.y=-.03;f.x=Math.random();}
+          if(f.x>1.03)f.x=-.03;if(f.x<-.03)f.x=1.03;
+          const x=(f.x+Math.sin(time/1900+f.phase)*.008)*width, y=f.y*height;
+          const r=.75+f.size*(1.45+storm*3.5);
+          ctx.beginPath();
+          ctx.fillStyle=rgba(tone.snow,(.38+f.size*.56)*Math.min(1,snowfall*12));
+          ctx.ellipse(x,y,r,r*(1+storm*.65),-storm*.55,0,Math.PI*2);
+          ctx.fill();
+        }
+        if (storm > .01) {
+          const haze = ctx.createLinearGradient(0,height*.32,0,height);
+          haze.addColorStop(0,rgba(tone.snow,0));
+          haze.addColorStop(.66,rgba(tone.snow,storm*.16));
+          haze.addColorStop(1,rgba(tone.snow,storm*.04));
+          ctx.fillStyle=haze;
+          ctx.fillRect(0,height*.32,width,height*.68);
+        }
+        pointer.strength*=Math.exp(-dt/3500);
+      }
+      function tick(time) {
+        const dt=Math.min(time-last,50);last=time;
+        if(playing && time-changedAt>12000) selectStage((stage+1)%stages.length);
+        draw(time,dt);requestAnimationFrame(tick);
+      }
+      resize();selectStage(0);updatePlay();requestAnimationFrame(tick);
+    })();
+  </script>
+  <script src="games.js"></script>
+</body>
+</html>

@@ -132,6 +132,9 @@
     position:absolute;left:0;right:0;bottom:3.6vh;text-align:center;
     animation:breathe 4.6s ease-in-out infinite;
   }
+  #go{position:absolute;inset:0;pointer-events:auto;color:inherit;cursor:pointer;}
+  #go:focus-visible{outline:1px solid #eef3fb;outline-offset:-8px;}
+  #entry.gone #go{pointer-events:none;}
   #entry .hintline span{
     display:block;font-family:var(--serif);font-size:13px;letter-spacing:.42em;
     text-indent:.42em;color:rgba(233,238,248,.82);
@@ -141,10 +144,6 @@
     letter-spacing:.26em;color:rgba(233,238,248,.24);
   }
   @keyframes breathe{0%,100%{opacity:.62}50%{opacity:1}}
-  /* 进馆时的黑幕 */
-  #veil{position:fixed;inset:0;background:#05080f;opacity:0;pointer-events:none;
-    transition:opacity .55s ease;z-index:40;}
-  #veil.on{opacity:1;}
   /* 不支持 WebGL */
   #fallback{
     position:fixed;inset:0;display:none;place-items:center;text-align:center;
@@ -159,6 +158,28 @@
     #hint{bottom:96px;font-size:11px}
     #sound{top:20px}
   }
+  #home{
+    display:none;position:absolute;top:clamp(20px,4vw,34px);right:clamp(16px,4vw,38px);
+    padding:8px 12px;border:1px solid #71889b;background:#142537;
+    color:#edf5ff;font:inherit;font-size:13px;cursor:pointer;
+  }
+  body.in-gallery #home{display:block;pointer-events:auto}
+  #home:hover{background:#20374d}
+  #controls{
+    position:absolute;left:50%;bottom:clamp(16px,5vh,64px);transform:translateX(-50%);
+    width:min(660px,calc(100% - 32px));padding:clamp(13px,2.4vw,24px);
+    background:rgba(12,23,36,.93);border:1px solid #536678;
+    color:#c5d8e8;visibility:hidden;cursor:default;
+  }
+  body.in-gallery #controls{visibility:visible;pointer-events:auto}
+  #controls header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  #controls h2{font-size:clamp(18px,3vw,26px);color:#f0f6ff}
+  #controls button{font:inherit;font-size:13px;color:#edf5ff;background:#142537;border:1px solid #71889b;padding:8px 11px;cursor:pointer}
+  #controls p{font-size:13px;margin:10px 0;min-height:1.4em}
+  #controls label,#controls .range-ends{font-size:12px}
+  #controls input{display:block;width:100%;accent-color:#d4e9ff;cursor:ew-resize;touch-action:none}
+  #controls .range-ends{display:flex;justify-content:space-between}
+  body.in-gallery :is(#temp,#hint,#readout){display:none}
 </style>
 </head>
 <body>
@@ -172,6 +193,8 @@
     <div class="name">相变 · 雪线</div>
     <div class="sub">Phase Change / Snowline</div>
   </div>
+
+  <button id="home" type="button">返回首页</button>
 
   <button id="sound" aria-label="声音">
     <svg viewBox="0 0 24 24"><path d="M4 9v6h3l4 4V5L7 9H4z"/><path class="wave" d="M15 8.5a5 5 0 0 1 0 7"/><path class="wave2" d="M17.5 6a8.5 8.5 0 0 1 0 12"/></svg>
@@ -188,6 +211,20 @@
     <div class="meta"><span>COLD · 0</span><span>PHASE CHANGE</span><span>WARM · 1</span></div>
   </div>
 
+  <section id="controls" aria-label="双人互动控制">
+    <header>
+      <h2 id="gallery-state">等待靠近</h2>
+      <div>
+        <button id="demo" type="button">播放完整演示</button>
+        <button id="camera" type="button" aria-pressed="false">开启摄像头</button>
+      </div>
+    </header>
+    <p id="gallery-info" role="status"></p>
+    <label for="separation">两人距离 <output id="separation-value" for="separation"></output></label>
+    <input id="separation" type="range" min="0.8" max="4.4" step="0.01" value="4.4">
+    <div class="range-ends"><span>靠近</span><span>分开</span></div>
+  </section>
+
   <div id="hint">两个人各用一根手指按住屏幕 —— 走到三米以内</div>
 </div>
 
@@ -196,15 +233,17 @@
     <div class="kicker">An Interactive Installation / 2026</div>
     <h1>相变 · <em>雪线</em></h1>
   </div>
-  <div class="hintline">
-    <span>点 击 雪 球</span>
-    <small>CLICK THE SNOW GLOBE · BEST ON A LARGE TOUCHSCREEN</small>
+  <div class="hintline" aria-hidden="true">
+    <span>点 击 雪 球 · 进 入 雪 村</span>
+    <small>CLICK THE SNOW GLOBE TO ENTER THE VILLAGE</small>
   </div>
+  <a id="go" href="./village/index.html" aria-label="点击水晶球进入雪村"></a>
 </div>
 
 <div id="fallback">
   这台设备无法渲染实时 3D。<br>
-  请使用支持 WebGL2 的浏览器（Chrome / Edge / Safari 16+）。
+  请使用支持 WebGL2 的浏览器（Chrome / Edge / Safari 16+）。<br>
+  <a href="./village/index.html" style="color:inherit">直接进入雪村</a>
 </div>
 
 <script type="importmap">

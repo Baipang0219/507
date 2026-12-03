@@ -8,17 +8,14 @@
    ========================================================================= */
 
 import * as THREE from 'three';
+import { phasePalette as P } from './palette.js';
+import { makeSnowTree } from './snow-tree.js';
+import { createCamera } from './camera.js';
 
 /* ---------------------------------------------------------------- 1 常量 */
 const ROOM = { R: 6.0, H: 4.0 };
 const CAM_Z = 5.55;
 
-/* 参考图取色。三段：冷 / 过渡 / 暖 */
-const P = {
-  cold: { top: 0x0e1730, haze: 0x2d477e, floor: 0x3a4f7d, glow: 0x9fbfee, snow: 0xcfe4ff },
-  mid:  { top: 0x1a1830, haze: 0x3a2f5e, floor: 0x4a3a6b, glow: 0xc06d74, snow: 0xefe6ff },
-  warm: { top: 0x141226, haze: 0x2a2342, floor: 0x4d3355, glow: 0xff9d60, snow: 0xffd8c0 },
-};
 const COL = {};
 for (const k in P) {
   COL[k] = {};
@@ -28,6 +25,7 @@ for (const k in P) {
 const params = new URLSearchParams(location.search);
 let LOCK_T = params.has('t') ? parseFloat(params.get('t')) : null;
 const CLEAN = params.has('clean');
+const EXHIBITION = params.get('view') === 'exhibition';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -396,74 +394,11 @@ function glowTexture() {
 }
 const GLOW_TEX = glowTexture();
 
-/* 装置的目标形状：一团点云。不渲染成实体，雪自己走过去拼出来 */
-const DEV_N = 4600;
-const devTarget = new Float32Array(DEV_N * 3);
-{
-  let d = 0;
-  const put = (x, y, z) => {
-    if (d >= DEV_N) return;
-    devTarget[d * 3] = x; devTarget[d * 3 + 1] = y; devTarget[d * 3 + 2] = z; d++;
-  };
-  /* 底盘：一圈厚点的环 */
-  for (let i = 0; i < 620; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 0.38 + Math.random() * 0.24;
-    put(Math.cos(a) * r, 0.015 + Math.random() * 0.06, Math.sin(a) * r);
-  }
-  /* 底盘收成锥 */
-  for (let i = 0; i < 340; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const k = Math.random();
-    const r = 0.44 * (1 - k) + 0.13 * k;
-    put(Math.cos(a) * r, 0.05 + k * 0.32, Math.sin(a) * r);
-  }
-  /* 中轴 */
-  for (let i = 0; i < 420; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 0.022 + Math.random() * 0.05;
-    put(Math.cos(a) * r, 0.34 + Math.random() * 1.78, Math.sin(a) * r);
-  }
-  /* 五层雪花枝 */
-  const LY = [0.95, 1.28, 1.61, 1.94, 2.18];
-  const LR = [0.92, 0.80, 0.68, 0.55, 0.38];
-  const per = Math.floor((DEV_N - 1380 - 260) / (5 * 6));
-  for (let L = 0; L < 5; L++) {
-    const y = LY[L], R = LR[L];
-    for (let a2 = 0; a2 < 6; a2++) {
-      const ang = (a2 / 6) * Math.PI * 2 + L * 0.26;
-      for (let j = 0; j < per; j++) {
-        const f = Math.random();
-        const rr = 0.06 + f * R;
-        const lift = f * f * (L === 4 ? 0.17 : 0.075);
-        put(
-          Math.cos(ang) * rr + (Math.random() - 0.5) * 0.055,
-          y + lift + (Math.random() - 0.5) * 0.05,
-          Math.sin(ang) * rr + (Math.random() - 0.5) * 0.055
-        );
-      }
-    }
-  }
-  /* 顶上一撮 */
-  while (d < DEV_N) {
-    const a = Math.random() * Math.PI * 2;
-    const r = Math.random() * 0.28;
-    put(Math.cos(a) * r, 2.06 + Math.random() * 0.32, Math.sin(a) * r);
-  }
-}
-
-/* 装置的光：凝结完成才亮 */
+const snowTree = makeSnowTree(scene);
+let motorRunning = false;
 const devLight = new THREE.PointLight(0xffb27a, 0, 9.0, 2.0);
 devLight.position.set(0, 1.35, 0);
 scene.add(devLight);
-
-const devHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-  map: GLOW_TEX, color: 0xffb887, transparent: true, opacity: 0,
-  blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
-}));
-devHalo.scale.set(2.6, 2.6, 1);
-devHalo.position.set(0, 1.3, 0);
-scene.add(devHalo);
 
 const floorGlow = new THREE.Mesh(
   new THREE.CircleGeometry(2.2, 48),
@@ -473,23 +408,6 @@ floorGlow.rotation.x = -Math.PI / 2;
 floorGlow.position.y = 0.014;
 scene.add(floorGlow);
 
-/* 底盘的一圈呼吸光环 */
-const devRing = new THREE.Mesh(
-  new THREE.RingGeometry(0.52, 0.62, 64),
-  new THREE.MeshBasicMaterial({ color: 0xffc79a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
-);
-devRing.rotation.x = -Math.PI / 2;
-devRing.position.y = 0.02;
-scene.add(devRing);
-
-/* 每次喷气往外推的一圈空气环 */
-const puffRing = new THREE.Mesh(
-  new THREE.RingGeometry(0.46, 0.56, 96),
-  new THREE.MeshBasicMaterial({ color: 0xffc79a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
-);
-puffRing.rotation.x = -Math.PI / 2;
-puffRing.position.y = 0.018;
-scene.add(puffRing);
 
 /* 光 */
 const key = new THREE.DirectionalLight(0xb9cffb, 1.05);
@@ -572,34 +490,13 @@ hazeBand.position.y = 0.9;
 scene.add(hazeBand);
 
 /* -------------------------------------------------------------- 5 雪 */
-/* 两半边：一半跟着 A，一半跟着 B；中间的雪线会随距离合拢；
-   其中 4600 颗会在最后一刻走过去凝成气泵装置 */
+/* 两半边的雪分别跟随 A、B，中间的雪线随距离合拢。 */
 const SNOW_N = 13000;
 const snowGeo = new THREE.BufferGeometry();
 {
   const pos = new Float32Array(SNOW_N * 3);
   const seed = new Float32Array(SNOW_N);
   const side = new Float32Array(SNOW_N);
-  const isDev = new Float32Array(SNOW_N);
-  const target = new Float32Array(SNOW_N * 3);
-
-  /* 随机挑 SNOW_N 里的 DEV_N 颗去做装置，每颗分到一个独占的目标点 */
-  const pool = [];
-  for (let i = 0; i < SNOW_N; i++) pool.push(i);
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = (Math.random() * (i + 1)) | 0;
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  const devOf = new Set();
-  for (let i = 0; i < DEV_N; i++) {
-    const idx = pool[i];
-    devOf.add(idx);
-    isDev[idx] = 1;
-    target[idx * 3] = devTarget[i * 3];
-    target[idx * 3 + 1] = devTarget[i * 3 + 1];
-    target[idx * 3 + 2] = devTarget[i * 3 + 2];
-  }
-
   for (let i = 0; i < SNOW_N; i++) {
     const a = Math.random() * Math.PI * 2;
     const r = Math.sqrt(Math.random()) * 7.0;
@@ -612,23 +509,20 @@ const snowGeo = new THREE.BufferGeometry();
   snowGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
   snowGeo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
-  snowGeo.setAttribute('aDev', new THREE.BufferAttribute(isDev, 1));
-  snowGeo.setAttribute('aTarget', new THREE.BufferAttribute(target, 3));
 }
 
 const snowMat = new THREE.ShaderMaterial({
   uniforms: {
     uTime: U.uTime, uTemp: U.uTemp, uSnow: U.uSnow, uSnowB: U.uSnowB, uGlow: U.uGlow,
-    uDPR: U.uDPR, uPxScale: U.uPxScale, uDev: U.uDev, uSeam: U.uSeam, uPuff: U.uPuff,
+    uDPR: U.uDPR, uPxScale: U.uPxScale, uSeam: U.uSeam,
     uMid: U.uMid, uAxis: U.uAxis, uPos0: U.uPos0, uPos1: U.uPos1,
     uVel0: U.uVel0, uVel1: U.uVel1,
   },
   vertexShader: `
-    attribute float aSeed, aSide, aDev;
-    attribute vec3 aTarget;
-    uniform float uTime, uTemp, uDPR, uPxScale, uDev, uSeam, uPuff;
+    attribute float aSeed, aSide;
+    uniform float uTime, uTemp, uDPR, uPxScale, uSeam;
     uniform vec2 uMid, uAxis, uPos0, uPos1, uVel0, uVel1;
-    varying float vA, vS, vSide, vDev;
+    varying float vA, vS, vSide;
 
     void main(){
       vec3 p = position;
@@ -676,21 +570,7 @@ const snowMat = new THREE.ShaderMaterial({
       float seam = abs(dot(p.xz - uMid, uAxis));
       float gap = smoothstep(0.0, max(0.06, uSeam), seam);
 
-      /* 凝结：一份雪从空中落到装置的位置上 */
-      vec3 q = p;
-      if (aDev > 0.5) {
-        float stag = clamp((uDev - s * 0.18) / 0.55, 0.0, 1.0);
-        stag = stag * stag * (3.0 - 2.0 * stag);
-        q = mix(p, aTarget, stag);
-        q.y += sin(uTime * 0.9 + s * 7.0) * 0.012 * stag;
-        /* 气泵：每一次喷气，顶上的雪被顶起来、四散一点 */
-        float kick = uPuff * smoothstep(0.15, 1.9, aTarget.y) * stag;
-        q.y += kick * 0.26;
-        q.xz += normalize(aTarget.xz + vec2(0.0001)) * kick * 0.07;
-        gap = mix(gap, 1.0, stag);
-      }
-
-      vec4 mv = modelViewMatrix * vec4(q, 1.0);
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
       gl_Position = projectionMatrix * mv;
 
       float z = max(0.35, -mv.z);
@@ -699,21 +579,19 @@ const snowMat = new THREE.ShaderMaterial({
       vA = gap * smoothstep(16.0, 2.0, -mv.z) * (0.45 + 0.55 * s);
       vS = s;
       vSide = aSide;
-      vDev = aDev;
     }
   `,
   fragmentShader: `
     precision highp float;
     uniform vec3 uSnow, uSnowB, uGlow;
     uniform float uTemp;
-    varying float vA, vS, vSide, vDev;
+    varying float vA, vS, vSide;
     void main(){
       float a = smoothstep(0.5, 0.05, length(gl_PointCoord - 0.5));
       if (a < 0.01) discard;
 
       vec3 c = vSide < 0.5 ? uSnow : uSnowB;
       c = mix(c, uGlow, uTemp * 0.55);
-      if (vDev > 0.5) c = mix(c, mix(uSnow, uGlow, 0.30 + 0.55 * uTemp), 0.5);
 
       float birth = smoothstep(0.0, 0.30, uTemp);   /* 开场不下雪，人走近了才落 */
       gl_FragColor = vec4(c * (0.7 + 0.8 * vS), a * vA * 0.5 * birth);
@@ -782,73 +660,6 @@ const bokeh = new THREE.Points(bokehGeo, new THREE.ShaderMaterial({
 }));
 bokeh.frustumCulled = false;
 scene.add(bokeh);
-
-/* ---------------------------------------- 5.5 装置往上冒的雾（气泵在排气） */
-const MIST_N = 150;
-(() => {
-  const pos = new Float32Array(MIST_N * 3);
-  const seed = new Float32Array(MIST_N);
-  for (let i = 0; i < MIST_N; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const rr = Math.pow(Math.random(), 0.8) * 0.24;
-    pos[i * 3] = Math.cos(a) * rr;
-    pos[i * 3 + 1] = Math.random() * 3.4;
-    pos[i * 3 + 2] = Math.sin(a) * rr;
-    seed[i] = Math.random();
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
-
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: U.uTime, uTemp: U.uTemp, uDPR: U.uDPR, uPxScale: U.uPxScale,
-      uDev: U.uDev, uPuff: U.uPuff, uSnow: U.uSnow, uGlow: U.uGlow,
-    },
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `
-      attribute float aSeed;
-      uniform float uTime, uTemp, uDPR, uPxScale, uDev, uPuff;
-      varying float vA, vS;
-      void main(){
-        float s = aSeed;
-        /* 往上走：平时慢慢升，喷气那一下窜上去 */
-        float speed = 0.16 + 0.85 * uPuff;
-        float h = mod(position.y + uTime * speed * (0.7 + 0.6 * s) + s * 3.4, 3.6);
-        /* 越高摊得越开，像散掉的雾 */
-        float spread = 1.0 + h * 0.30 + uPuff * 0.25;
-        vec3 p = vec3(position.x * spread, h, position.z * spread);
-        p.x += sin(uTime * 0.8 + s * 31.0) * 0.10 * h;
-        p.z += cos(uTime * 0.7 + s * 27.0) * 0.10 * h;
-
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
-        float z = max(0.4, -mv.z);
-        gl_PointSize = clamp((0.012 + 0.022 * s) * (1.0 + uPuff * 0.5) * uPxScale / z, 1.5, 56.0 * uDPR);
-
-        float fade = smoothstep(0.0, 0.45, h) * (1.0 - smoothstep(1.6, 3.6, h));
-        vA = fade * uDev * (0.018 + 0.12 * uPuff) * (0.4 + 0.6 * s);
-        vS = s;
-      }
-    `,
-    fragmentShader: `
-      precision highp float;
-      uniform vec3 uSnow, uGlow;
-      uniform float uTemp;
-      varying float vA, vS;
-      void main(){
-        float a = smoothstep(0.5, 0.02, length(gl_PointCoord - 0.5));
-        if (a < 0.01) discard;
-        vec3 c = mix(uSnow, uGlow, 0.35 + 0.45 * uTemp);
-        gl_FragColor = vec4(c, a * vA);
-      }
-    `,
-  });
-  const pts = new THREE.Points(g, mat);
-  pts.frustumCulled = false;
-  pts.renderOrder = 5;
-  scene.add(pts);
-})();
 
 /* ------------------------------------------------- 6 两位观众（雪做的） */
 function makeFigure() {
@@ -999,10 +810,46 @@ function makeFigure() {
   group.add(points, foot, aura);
   scene.add(group);
 
-  return { group, mat, foot, aura, target: new THREE.Vector3(), pos: new THREE.Vector3(), has: false };
+  return { group, points, mat, foot, aura, target: new THREE.Vector3(), pos: new THREE.Vector3(), has: false };
 }
 
 const FIG = [makeFigure(), makeFigure()];
+
+// 两张独立的侧身轮廓，脚底对齐到各自的展厅坐标。
+const PROFILES = [
+  'M49 11 C60 8 70 13 79 17 C83 19 81 25 80 29 L81 34 L85 40 Q86 43 81 44 L82 47 L80 49 L80 52 Q79 56 72 57 L70 61 Q72 66 78 69 L78 74 Q84 78 84 87 C91 102 90 126 92 143 L91 151 L87 151 Q87 166 82 180 L78 185 L75 200 L72 211 L73 218 Q72 222 78 225 L85 231 Q96 236 88 239 L59 239 Q54 239 56 233 L57 224 L56 218 Q54 208 57 195 L60 181 Q61 174 60 166 L57 151 L54 150 L54 144 L56 139 Q50 128 47 116 L45 98 Q43 85 44 72 C39 79 39 72 39 67 Q34 74 31 67 Q37 68 36 58 C30 52 34 45 38 40 Q43 35 43 27 Q44 16 49 11 Z',
+  'M53 6 Q60 0 69 6 L75 3 L74 7 Q83 5 88 11 L84 11 Q90 17 87 27 L84 34 L84 42 L87 45 Q94 45 96 51 L98 58 Q101 62 96 66 L93 67 C98 84 93 104 91 121 L89 139 Q89 148 85 151 L83 153 L83 159 L80 163 Q81 174 81 188 L84 211 L84 220 L86 224 L86 237 Q65 241 46 238 Q38 235 42 230 Q45 227 53 227 L62 221 L64 215 Q64 211 62 206 L59 188 Q57 174 55 163 L52 154 L48 156 L49 150 L46 152 L47 145 Q44 142 45 136 L49 112 L53 91 Q54 75 59 66 L64 59 L65 54 L63 49 L62 44 Q57 44 56 41 L55 37 L52 36 L53 32 L55 29 Q53 25 54 20 L52 17 L49 20 Q47 16 51 12 L47 12 Q49 8 55 9 Z',
+];
+
+function silhouetteTexture(side) {
+  const image = document.createElement('canvas');
+  image.width = 256;
+  image.height = 512;
+  const ctx = image.getContext('2d');
+  // Center each torso over its anchor. Draw the second profile facing left.
+  const scale = image.height / 240;
+  ctx.translate(side === 0 ? -10 : -22, 0);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#080e16';
+  ctx.shadowColor = 'rgba(162,196,222,.38)';
+  ctx.shadowBlur = 4;
+  ctx.fill(new Path2D(PROFILES[side]));
+  const texture = new THREE.CanvasTexture(image);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+FIG.forEach((figure, side) => {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: silhouetteTexture(side), alphaTest: 0.25, fog: false, toneMapped: false,
+  }));
+  const height = side === 0 ? 1.68 : 1.82;
+  sprite.scale.set(height / 2, height, 1);
+  sprite.position.y = height / 2;
+  figure.points.visible = CLEAN || LOCK_T !== null;
+  sprite.visible = !figure.points.visible;
+  figure.group.add(sprite);
+});
 FIG[0].group.position.set(-2.0, 0, 1.5);
 FIG[1].group.position.set(2.4, 0, 1.1);
 FIG[0].pos.copy(FIG[0].group.position);
@@ -1043,7 +890,9 @@ function claimSlot(id) {
 }
 
 function onDown(e) {
+  if (mode !== 'scene' || e.target !== canvas || inputMode === 'camera') return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  inputMode = 'touch';
   enter();
   const slot = claimSlot(e.pointerId);
   if (slot < 0) return;
@@ -1067,6 +916,7 @@ function onUp(e) {
   active[rec.slot] = null;
   FIG[rec.slot].has = false;
   pointers.delete(e.pointerId);
+  if (!pointers.size && !CLEAN) inputMode = 'manual';
 }
 
 addEventListener('pointerdown', onDown, { passive: true });
@@ -1075,12 +925,122 @@ addEventListener('pointerup', onUp, { passive: true });
 addEventListener('pointercancel', onUp, { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
 
+const cameraInput = createCamera();
+const slider = document.getElementById('separation');
+const cameraButton = document.getElementById('camera');
+const demoButton = document.getElementById('demo');
+const galleryState = document.getElementById('gallery-state');
+const galleryInfo = document.getElementById('gallery-info');
+const separationValue = document.getElementById('separation-value');
+const configuredSpan = Number(params.get('cameraSpan'));
+const cameraSpan = Number.isFinite(configuredSpan) && configuredSpan > 0 ? configuredSpan : 5;
+let inputMode = CLEAN ? 'touch' : 'manual';
+let cameraLoading = false;
+let cameraMessage = '';
+let detected = 0;
+let demoStarted = 0;
+let cameraRequest = 0;
+
+function selectInput(next) {
+  cameraRequest++;
+  cameraInput.stop();
+  cameraLoading = false;
+  cameraMessage = '';
+  inputMode = next;
+  cameraButton.textContent = '开启摄像头';
+  cameraButton.setAttribute('aria-pressed', 'false');
+}
+
+document.getElementById('home').addEventListener('click', () => {
+  selectInput('manual');
+  location.assign('./index.html');
+});
+slider.addEventListener('input', () => selectInput('manual'));
+demoButton.addEventListener('click', () => {
+  selectInput('demo');
+  demoStarted = time;
+});
+cameraButton.addEventListener('click', async () => {
+  if (inputMode === 'camera') {
+    selectInput('manual');
+    return;
+  }
+  selectInput('camera');
+  cameraLoading = true;
+  cameraButton.textContent = '关闭摄像头';
+  cameraButton.setAttribute('aria-pressed', 'true');
+  const request = cameraRequest;
+  try {
+    await cameraInput.start();
+    if (request === cameraRequest) cameraLoading = false;
+  } catch (error) {
+    if (request !== cameraRequest) return;
+    cameraFailed(error);
+  }
+});
+
+function cameraFailed(error) {
+  selectInput('manual');
+  if (!isSecureContext) cameraMessage = '请通过 localhost 或 HTTPS 打开页面。';
+  else if (error.name === 'NotAllowedError') cameraMessage = '摄像头权限未开启，可继续用滑杆演示。';
+  else cameraMessage = '摄像头不可用。请检查设备连接和模型网络。';
+  console.warn(error);
+}
+
+addEventListener('pagehide', () => {
+  if (inputMode === 'camera') selectInput('manual');
+});
+
+function positionPair(dt, left, right, visible = 2) {
+  const cos = Math.cos(spin), sin = Math.sin(spin);
+  for (const [i, x] of [left, right].entries()) {
+    const figure = FIG[i];
+    const z = 0.8;
+    figure.target.set(x * cos + z * sin, 0, -x * sin + z * cos);
+    figure.pos.lerp(figure.target, 1 - Math.exp(-9 * dt));
+    figure.group.position.copy(figure.pos);
+    figure.group.visible = i < visible;
+  }
+  return FIG[0].pos.distanceTo(FIG[1].pos);
+}
+
 let lastMode = -1;
 let spin = 0;
 const DBG = { puff: null };
 let modeStart = 0;
 
 function updateFigures(dt, time) {
+  FIG.forEach((figure) => { figure.group.visible = true; });
+  if (LOCK_T === null && inputMode !== 'touch') {
+    if (inputMode === 'camera') {
+      let xs;
+      try {
+        xs = cameraInput.read(performance.now());
+      } catch (error) {
+        cameraFailed(error);
+        xs = [];
+      }
+      detected = xs.length;
+      if (inputMode === 'camera') {
+        const left = (xs[0] ?? 0.1) - 0.5;
+        const right = (xs[1] ?? 0.9) - 0.5;
+        const distance = positionPair(dt, left * cameraSpan, right * cameraSpan, detected);
+        return detected === 2 ? distance : 4.4;
+      }
+    }
+
+    let distance = Number(slider.value);
+    if (inputMode === 'demo') {
+      const elapsed = time - demoStarted;
+      const closeness = Math.min(smooth(clamp(elapsed / 7, 0, 1)), smooth(clamp((20 - elapsed) / 6, 0, 1)));
+      distance = lerp(4.4, 0.8, closeness);
+      if (elapsed >= 20) {
+        slider.value = '4.4';
+        selectInput('manual');
+      }
+    }
+    return positionPair(dt, -distance / 2, distance / 2);
+  }
   if (LOCK_T !== null) {
     const d = 3.2 - LOCK_T * 2.0;
     FIG[0].group.position.set(-d / 2, 0, 1.95);
@@ -1220,7 +1180,6 @@ const sound = new Sound();
 /* ------------------------------------------------------------- HUD */
 const el = {
   entry: document.getElementById('entry'),
-  go: document.getElementById('go'),
   fill: document.getElementById('fill'),
   st: document.getElementById('st'),
   dist: document.getElementById('dist'),
@@ -1240,7 +1199,6 @@ function enter() {
   sound.enable(true);
   el.sound.classList.remove('muted');
 }
-if (el.go) el.go.addEventListener('click', (e) => { e.preventDefault(); startWarp(); });
 el.sound.addEventListener('click', (e) => {
   e.preventDefault(); e.stopPropagation();
   const on = sound.on !== true;
@@ -1249,10 +1207,11 @@ el.sound.addEventListener('click', (e) => {
 });
 el.sound.classList.add('muted');
 
-if (LOCK_T !== null || CLEAN) {
+if (LOCK_T !== null || CLEAN || EXHIBITION) {
   el.entry.classList.add('gone');
   document.body.classList.add('entered');
   entered = true;
+  if (EXHIBITION && !CLEAN) document.body.classList.add('in-gallery');
 }
 
 let lastUI = 0;
@@ -1269,6 +1228,17 @@ function updateHUD(temp, dist, nPtr) {
   el.tt.textContent = 'T ' + temp.toFixed(2);
   el.readout.classList.toggle('live', temp > 0.2);
   el.hint.classList.toggle('show', entered && nPtr < 2 && temp < 0.18);
+  const waiting = inputMode === 'camera' && detected < 2;
+  galleryState.textContent = waiting ? '等待两位观众' :
+    motorRunning ? '雪花树转动中' : dist < 3.2 ? '光迹跟随' : '等待靠近';
+  const message = cameraMessage || (inputMode === 'camera'
+    ? cameraLoading ? '正在启动摄像头和识别模型…' : waiting ? '请两人并排进入摄像头画面。' : '摄像头已识别两位观众。'
+    : inputMode === 'demo' ? '演示中 · 靠近、相变、分开' : '拖动滑杆，让两个人靠近。');
+  const info = cameraMessage || waiting || inputMode === 'demo' ? message
+    : motorRunning ? '两人已进入感应区，装置正在旋转。'
+    : '请让两人同时靠近中央装置。';
+  if (galleryInfo.textContent !== info) galleryInfo.textContent = info;
+  separationValue.value = waiting ? '—' : (inputMode === 'camera' ? '约 ' : '') + dist.toFixed(2) + ' m';
 }
 
 /* ==========================================================================
@@ -1594,61 +1564,21 @@ coverScene.add(new THREE.HemisphereLight(0x9dc0ff, 0x0b1220, 1.1));
   coverScene.add(d2);
 }
 
-/* 进入：镜头钻进雪球 */
-let coverT = 0;
-let warping = false;
-function startWarp() {
-  if (warping || entered) return;
-  warping = true;
-  entered = true;
-  sound.enable(true);
-  el.sound.classList.remove('muted');
-  el.entry.classList.add('gone');
-  document.body.classList.add('entered');
-}
-
-/* ---- 封面 → 展厅 的切换 ---- */
-let mode = (CLEAN || LOCK_T !== null) ? 'scene' : 'cover';
+const mode = (CLEAN || LOCK_T !== null || EXHIBITION) ? 'scene' : 'cover';
 let coverTime = 0;
-let warpT = 0;
 
-const veil = document.createElement('div');
-veil.id = 'veil';
-document.body.appendChild(veil);
+function updateCover(t) {
+  const sway = Math.sin(t * 0.32) * 0.34;
+  const bob = Math.sin(t * 0.62) * 0.015;
+  coverCam.position.set(sway, 1.90 + bob, 5.98);
+  coverCam.lookAt(GLOBE_C.x + sway * 0.12, 1.66, 0);
+  glassGroup.rotation.y = Math.sin(t * 0.21) * 0.12;
 
-function updateCover(dt, t) {
-  coverSnow.material.uniforms.uTime.value = t;
-
-  if (warping) {
-    warpT += dt;
-    const k = Math.min(1, warpT / 1.55);
-    const e = k * k * (3 - 2 * k);
-    coverCam.position.z = 5.98 - e * 5.0;
-    coverCam.position.y = 1.92 + e * 0.02;
-    coverCam.fov = 32 + e * 26;
-    coverCam.updateProjectionMatrix();
-    coverCam.lookAt(GLOBE_C.x, GLOBE_C.y - 0.03, 0);
-    if (k > 0.72) veil.classList.add('on');
-    if (k >= 1) { mode = 'scene'; setTimeout(() => veil.classList.remove('on'), 60); }
-  } else {
-    /* 没人碰的时候：极慢地左右看，球自己也在轻轻转 */
-    const sway = Math.sin(t * 0.32) * 0.34;
-    const bob = Math.sin(t * 0.62) * 0.015;
-    coverCam.position.set(sway, 1.90 + bob, 5.98);
-    coverCam.lookAt(GLOBE_C.x + sway * 0.12, 1.66, 0);
-    glassGroup.rotation.y = Math.sin(t * 0.21) * 0.12;
-  }
-
-  coverSnow.material.uniforms.uPx.value =
+  const snowUniforms = coverSnow.material.uniforms;
+  snowUniforms.uTime.value = t;
+  snowUniforms.uPx.value =
     (innerHeight * DPR) / (2 * Math.tan((coverCam.fov * Math.PI) / 360));
 }
-
-/* 点雪球进馆：整屏都算 */
-addEventListener('pointerdown', (e) => {
-  if (mode !== 'cover' || warping) return;
-  if (e.target.closest('#sound')) return;
-  startWarp();
-}, true);
 
 /* ------------------------------------------------------------ 主循环 */
 const clock = new THREE.Clock();
@@ -1688,7 +1618,7 @@ function tick() {
   /* 封面：只看雪球 */
   if (mode === 'cover') {
     coverTime += dt;
-    updateCover(dt, coverTime);
+    updateCover(coverTime);
     renderer.render(coverScene, coverCam);
     return;
   }
@@ -1730,7 +1660,9 @@ function tick() {
   PX_SCALE = (innerHeight * DPR) / (2 * Math.tan((camera.fov * Math.PI) / 360));
   U.uPxScale.value = PX_SCALE;
 
-  /* 装置：两人靠近到 1.5m 内，雪才开始凝成气泵 */
+  const pairPresent = inputMode === 'camera' ? detected === 2
+    : inputMode !== 'touch' || active.every((id) => id !== null);
+  motorRunning = snowTree.update(dt, FIG, pairPresent && LOCK_T === null);
   const dev = smooth(clamp((temp - 0.55) / 0.30, 0, 1));
   U.uDev.value = dev;
 
@@ -1742,23 +1674,8 @@ function tick() {
   U.uPuffPh.value = ph;
   devLight.color.copy(cur.glow).lerp(cur.snow, 0.35);
   devLight.intensity = dev * (2.6 * (0.72 + 0.28 * Math.sin(time * 1.6)) + puff * 1.5);
-  devHalo.material.color.copy(cur.glow);
-  devHalo.material.opacity = dev * 0.32;
-  devHalo.scale.setScalar(lerp(1.8, 3.6, dev) * (1 + 0.04 * Math.sin(time * 1.2)));
   floorGlow.material.color.copy(cur.glow);
   floorGlow.material.opacity = dev * 0.20;
-  devRing.material.color.copy(cur.glow);
-  devRing.material.opacity = dev * (0.14 + 0.10 * Math.sin(time * 2.2));
-  devRing.scale.setScalar(1 + Math.sin(time * 1.1) * 0.03 + puff * 0.10);
-
-  /* 每次喷气，地上有一圈往外推的空气环 */
-  if (puffRing) {
-    const q2 = Math.pow(ph, 0.65);
-    puffRing.scale.setScalar(0.5 + q2 * 5.2);
-    puffRing.material.opacity = dev * Math.pow(1.0 - ph, 2.2) * 0.18;
-    puffRing.material.color.copy(cur.glow);
-  }
-
   /* 雪线：两人之间的那条中线，越近越合 */
   const PA = FIG[0].group.position, PB = FIG[1].group.position;
   const ax = PB.x - PA.x, az = PB.z - PA.z;
