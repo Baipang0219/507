@@ -79,23 +79,31 @@ function makeSnowflake() {
 export function makeSnowTree(scene) {
   const tree = new THREE.Group();
   const rotor = new THREE.Group();
+  const structure = new THREE.Group();
   tree.add(rotor);
+  rotor.add(structure);
   scene.add(tree);
 
   const face = new THREE.MeshStandardMaterial({
-    color: 0xb89462, metalness: 0.47, roughness: 0.39, emissive: 0x80613c,
+    color: 0xcfe5f8, metalness: 0.12, roughness: 0.28, emissive: 0x496b8c,
+    transparent: true, depthWrite: false,
   });
   const edge = new THREE.MeshStandardMaterial({
-    color: 0xe7bf85, metalness: 0.60, roughness: 0.30, emissive: 0xad7947,
+    color: 0xf0f8ff, metalness: 0.18, roughness: 0.22, emissive: 0x7399ba,
+    transparent: true, depthWrite: false,
   });
-  const engraving = new THREE.LineBasicMaterial({ color: 0xffdda8, toneMapped: false });
-  const veins = new THREE.LineBasicMaterial({ color: 0xc29c68, toneMapped: false });
+  const engraving = new THREE.LineBasicMaterial({
+    color: 0xf4fbff, transparent: true, depthWrite: false, toneMapped: false,
+  });
+  const veins = new THREE.LineBasicMaterial({
+    color: 0xb8d7f0, transparent: true, depthWrite: false, toneMapped: false,
+  });
   const flake = makeSnowflake();
 
   // A fluted, short stem is visible below the lowest snowflake.
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.035, 0.25, 6), [edge, face]);
   stem.position.y = 0.14;
-  rotor.add(stem);
+  structure.add(stem);
 
   // Let the bottom tiers overlap into a broad skirt, then taper towards the crown.
   const tiers = [
@@ -104,6 +112,10 @@ export function makeSnowTree(scene) {
     [1.34, 0.59], [1.48, 0.54], [1.62, 0.48], [1.76, 0.43],
     [1.90, 0.36], [2.04, 0.29], [2.17, 0.23],
   ];
+  const particlePositions = [];
+  const particleSeeds = [];
+  const particleStarts = [];
+  const particleRise = [];
   for (const [layer, [height, radius]] of tiers.entries()) {
     const tier = new THREE.Group();
     tier.position.y = height;
@@ -113,20 +125,93 @@ export function makeSnowTree(scene) {
     const tilt = layer % 2 === 0 ? 0.42 : -0.34;
     mesh.rotation.x = layer === tiers.length - 1 ? -0.34 : -Math.PI / 2 + tilt;
     mesh.scale.setScalar(radius);
+    mesh.updateMatrix();
+    const particleMatrix = new THREE.Matrix4().makeRotationY(tier.rotation.y).multiply(mesh.matrix);
+    const vertices = flake.geometry.attributes.position;
+    for (let i = 0; i < 48; i++) {
+      const vertex = new THREE.Vector3().fromBufferAttribute(vertices, Math.floor(Math.random() * vertices.count));
+      vertex.z = 0.06;
+      vertex.applyMatrix4(particleMatrix);
+      vertex.y += height;
+      particlePositions.push(vertex.x, vertex.y, vertex.z);
+      particleSeeds.push(Math.random());
+      const angle = Math.random() * Math.PI * 2;
+      const groundRadius = Math.sqrt(Math.random()) * 0.98;
+      particleStarts.push(
+        Math.cos(angle) * groundRadius,
+        0.012 + Math.random() * 0.06,
+        Math.sin(angle) * groundRadius,
+      );
+      particleRise.push(THREE.MathUtils.clamp(vertex.y / 2.3, 0, 1));
+    }
     mesh.add(
       new THREE.LineSegments(flake.engraving, engraving),
       new THREE.LineSegments(flake.grooves, veins),
     );
     tier.add(mesh);
-    rotor.add(tier);
+    structure.add(tier);
   }
+
+  const particleGeometry = new THREE.BufferGeometry();
+  particleGeometry.setAttribute('position', new THREE.Float32BufferAttribute(particlePositions, 3));
+  particleGeometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(particleSeeds, 1));
+  particleGeometry.setAttribute('aStart', new THREE.Float32BufferAttribute(particleStarts, 3));
+  particleGeometry.setAttribute('aRise', new THREE.Float32BufferAttribute(particleRise, 1));
+  const particles = new THREE.Points(particleGeometry, new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uProgress: { value: 0 } },
+    vertexShader: `
+      attribute float aSeed, aRise;
+      attribute vec3 aStart;
+      uniform float uTime, uProgress;
+      varying float vGlow;
+      void main() {
+        float rise = clamp((uProgress - aRise * 0.34 - aSeed * 0.12) / 0.54, 0.0, 1.0);
+        rise = rise * rise * (3.0 - 2.0 * rise);
+        vec3 p = mix(aStart, position, rise);
+        float drift = 1.0 - rise;
+        p.x += sin(uTime * 0.75 + aSeed * 32.0) * 0.045 * drift;
+        p.y += sin(uTime * 1.10 + aSeed * 29.0) * 0.025 * drift;
+        p.z += cos(uTime * 0.61 + aSeed * 27.0) * 0.045 * drift;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float pulse = 0.5 + 0.5 * sin(uTime * 1.2 + aSeed * 31.0);
+        gl_PointSize = (8.0 + pulse * 8.0) / max(0.7, -mv.z);
+        vGlow = (0.20 + rise * 0.80) * smoothstep(0.0, 0.18, uProgress) * (0.65 + pulse * 0.35);
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+      varying float vGlow;
+      void main() {
+        float r = length(gl_PointCoord - 0.5);
+        float glow = smoothstep(0.5, 0.0, r);
+        if (glow < 0.01) discard;
+        gl_FragColor = vec4(vec3(0.78, 0.90, 1.0), glow * vGlow);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  }));
+  rotor.add(particles);
 
   let running = false;
   let speed = 0;
-  const restingGold = new THREE.Color(0xe3bf8d);
-  const litGold = new THREE.Color(0xffefd6);
+  const restingIce = new THREE.Color(0xcfe5f8);
+  const litIce = new THREE.Color(0xffffff);
 
-  function update(dt, figures, pairPresent) {
+  function update(dt, figures, pairPresent, formationProgress) {
+    const formProgress = THREE.MathUtils.clamp(formationProgress, 0, 1);
+    tree.visible = formProgress > 0.005;
+    structure.scale.y = formProgress;
+    face.opacity = 0.16 + formProgress * 0.42;
+    edge.opacity = 0.18 + formProgress * 0.48;
+    engraving.opacity = 0.25 + formProgress * 0.75;
+    veins.opacity = 0.20 + formProgress * 0.72;
+    particles.material.uniforms.uProgress.value = formProgress;
+
     const radius = running ? STOP_RADIUS : START_RADIUS;
     const next = pairPresent && figures.every(({ group }) =>
       Math.hypot(group.position.x, group.position.z) <= radius
@@ -138,11 +223,12 @@ export function makeSnowTree(scene) {
 
     speed += ((running ? 0.85 : 0) - speed) * (1 - Math.exp(-4 * dt));
     rotor.rotation.y += speed * dt;
+    particles.material.uniforms.uTime.value += dt;
     const progress = speed / 0.85;
-    engraving.color.copy(restingGold).lerp(litGold, progress);
+    engraving.color.copy(restingIce).lerp(litIce, progress);
     veins.color.copy(engraving.color).multiplyScalar(0.78);
-    face.emissiveIntensity = 0.26 + progress * 0.48;
-    edge.emissiveIntensity = 0.38 + progress * 0.8;
+    face.emissiveIntensity = 0.18 + progress * 0.32;
+    edge.emissiveIntensity = 0.28 + progress * 0.48;
     return running;
   }
 

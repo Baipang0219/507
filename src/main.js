@@ -661,95 +661,8 @@ const bokeh = new THREE.Points(bokehGeo, new THREE.ShaderMaterial({
 bokeh.frustumCulled = false;
 scene.add(bokeh);
 
-/* ------------------------------------------------- 6 两位观众（雪做的） */
+/* ------------------------------------------------- 6 两位观众（剪影） */
 function makeFigure() {
-  const N = 1300;
-  const pos = new Float32Array(N * 3);
-  const seed = new Float32Array(N);
-  let i = 0;
-  const push = (x, y, z) => {
-    if (i >= N) return;
-    pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
-    seed[i] = Math.random();
-    i++;
-  };
-  while (i < N) {
-    const r = Math.random();
-    if (r < 0.11) {
-      /* 头 */
-      const th = Math.random() * Math.PI * 2;
-      const ph = Math.acos(2 * Math.random() - 1);
-      const rr = 0.112 * (0.78 + 0.22 * Math.random());
-      push(Math.sin(ph) * Math.cos(th) * rr, 1.545 + Math.cos(ph) * rr * 1.1, Math.sin(ph) * Math.sin(th) * rr);
-    } else if (r < 0.60) {
-      /* 躯干：肩宽腰窄 */
-      const a = Math.random() * Math.PI * 2;
-      const rr = 0.70 + 0.30 * Math.random();
-      const k = Math.random();
-      const y = 0.76 + k * 0.72;
-      const rx = 0.108 + 0.108 * k;
-      const rz = 0.078 + 0.046 * k;
-      push(Math.cos(a) * rx * rr, y, Math.sin(a) * rz * rr);
-    } else if (r < 0.74) {
-      /* 手臂 */
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const y = 0.92 + Math.random() * 0.58;
-      const w = 0.045 * Math.cbrt(Math.random());
-      const a = Math.random() * Math.PI * 2;
-      push(side * (0.185 + 0.035 * ((y - 0.92) / 0.58)) + Math.cos(a) * w,
-           y, Math.sin(a) * w * 0.7);
-    } else {
-      /* 腿 */
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const a = Math.random() * Math.PI * 2;
-      const rr = (0.68 + 0.32 * Math.random()) * 0.082;
-      push(side * 0.105 + Math.cos(a) * rr, 0.02 + Math.random() * 0.76, Math.sin(a) * rr);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
-
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uTemp: U.uTemp, uSnow: U.uSnow, uGlow: U.uGlow, uDPR: U.uDPR, uPxScale: U.uPxScale, uOp: { value: 1 } },
-    vertexShader: `
-      attribute float aSeed;
-      uniform float uTime, uPxScale, uTemp;
-      varying float vS;
-      void main(){
-        vec3 p = position;
-        float s = aSeed;
-        p.x += sin(uTime * 1.2 + s * 24.0) * 0.016;
-        p.z += cos(uTime * 1.0 + s * 19.0) * 0.016;
-        p.y += sin(uTime * 0.7 + s * 31.0) * 0.011;
-        p.y += sin(uTime * 0.55) * 0.012;
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
-        float sizeM = (0.0074 + 0.0060 * s) * mix(0.52, 1.55, uTemp);
-        gl_PointSize = max(1.0, sizeM * uPxScale / max(0.4, -mv.z));
-        vS = s;
-      }
-    `,
-    fragmentShader: `
-      precision highp float;
-      uniform vec3 uSnow, uGlow;
-      uniform float uTemp, uOp;
-      varying float vS;
-      void main(){
-        float a = smoothstep(0.5, 0.05, length(gl_PointCoord - 0.5));
-        if (a < 0.01) discard;
-        vec3 c = mix(uSnow, uGlow, uTemp * 0.6);
-        gl_FragColor = vec4(c * (0.70 + 0.55 * vS), a * uOp * 0.9);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-
-  const points = new THREE.Points(g, mat);
-  points.frustumCulled = false;
-
   const foot = new THREE.Mesh(
     new THREE.CircleGeometry(0.6, 32),
     new THREE.MeshBasicMaterial({ map: GLOW_TEX, color: 0x9fc4ff, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false })
@@ -807,10 +720,10 @@ function makeFigure() {
   aura.frustumCulled = false;
 
   const group = new THREE.Group();
-  group.add(points, foot, aura);
+  group.add(foot, aura);
   scene.add(group);
 
-  return { group, points, mat, foot, aura, target: new THREE.Vector3(), pos: new THREE.Vector3(), has: false };
+  return { group, foot, aura, target: new THREE.Vector3(), pos: new THREE.Vector3(), has: false };
 }
 
 const FIG = [makeFigure(), makeFigure()];
@@ -846,8 +759,6 @@ FIG.forEach((figure, side) => {
   const height = side === 0 ? 1.68 : 1.82;
   sprite.scale.set(height / 2, height, 1);
   sprite.position.y = height / 2;
-  figure.points.visible = CLEAN || LOCK_T !== null;
-  sprite.visible = !figure.points.visible;
   figure.group.add(sprite);
 });
 FIG[0].group.position.set(-2.0, 0, 1.5);
@@ -1662,7 +1573,8 @@ function tick() {
 
   const pairPresent = inputMode === 'camera' ? detected === 2
     : inputMode !== 'touch' || active.every((id) => id !== null);
-  motorRunning = snowTree.update(dt, FIG, pairPresent && LOCK_T === null);
+  const treeGrowth = smooth(clamp(temp / 0.92, 0, 1));
+  motorRunning = snowTree.update(dt, FIG, pairPresent && LOCK_T === null, treeGrowth);
   const dev = smooth(clamp((temp - 0.55) / 0.30, 0, 1));
   U.uDev.value = dev;
 
