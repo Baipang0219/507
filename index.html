@@ -296,6 +296,15 @@
   var v = document.getElementById('introVideo');
   var skip = document.getElementById('introSkip');
   if (!wrap || !v) return;
+
+  /* 从雪村的「体验展览」进来（?view=exhibition）或调试（?clean=1）：不放开场影像 */
+  var q = location.search;
+  if (q.indexOf('view=exhibition') >= 0 || q.indexOf('clean=1') >= 0) {
+    try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
+    if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+    return;
+  }
+
   var done = false;
 
   function reveal() {
