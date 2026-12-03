@@ -2,24 +2,24 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "起本地服务 · 8123",
+      "label": "起本地服务 · 8125",
       "type": "shell",
-      "command": "python3 -m http.server 8123",
+      "command": "python3 -m http.server 8125",
       "isBackground": true,
       "problemMatcher": [],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
       "group": { "kind": "build", "isDefault": true }
     },
     {
-      "label": "在浏览器打开",
+      "label": "打开雪村页",
       "type": "shell",
-      "command": "open http://127.0.0.1:8123",
+      "command": "open http://127.0.0.1:8125/village/",
       "problemMatcher": []
     },
     {
-      "label": "重新截图（需要 Chrome + puppeteer）",
+      "label": "打开展厅",
       "type": "shell",
-      "command": "open http://127.0.0.1:8123/?clean=1",
+      "command": "open http://127.0.0.1:8125/?clean=1",
       "problemMatcher": []
     }
   ]
