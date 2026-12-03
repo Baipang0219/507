@@ -212,6 +212,54 @@
     transition:color .3s, border-color .3s;
   }
   #intro .skip:hover{color:rgba(233,238,248,.9);border-color:rgba(233,238,248,.5);}
+
+  /* ── 展览介绍：点左上角名字打开，雪花在背后慢慢转 ── */
+  #about{
+    position:fixed;inset:0;z-index:70;display:none;
+    background:radial-gradient(120% 100% at 50% 0%, rgba(20,34,64,.96) 0%, rgba(6,10,22,.98) 60%, #05070f 100%);
+    backdrop-filter:blur(6px);
+  }
+  #about.on{display:flex;align-items:center;justify-content:center;}
+  #aboutSnow{
+    position:absolute;left:74%;top:50%;transform:translate(-50%,-50%);
+    width:min(86vmin,860px);height:min(86vmin,860px);
+    opacity:.14;pointer-events:none;
+    animation:aboutSpin 240s linear infinite;
+  }
+  @keyframes aboutSpin{to{transform:translate(-50%,-50%) rotate(360deg);}}
+  @media (max-width:980px){
+    #aboutSnow{left:50%;width:min(120vmin,1200px);height:min(120vmin,1200px);opacity:.09;}
+  }
+  #about .sheet{
+    position:relative;z-index:2;
+    width:min(660px,calc(100% - 96px));
+    margin:0;padding:0;
+    font-family:var(--serif);color:rgba(236,242,252,.9);
+  }
+  #about .kicker{
+    font-family:var(--mono);font-size:9px;letter-spacing:.34em;
+    color:rgba(233,238,248,.34);margin-bottom:26px;
+  }
+  #about h2{
+    font-weight:400;font-size:clamp(22px,2.6vw,32px);letter-spacing:.16em;
+    line-height:1.5;margin-bottom:38px;color:#f2f6fd;
+  }
+  #about h2 em{font-style:normal;color:rgba(255,178,122,.95);}
+  #about p{
+    font-size:clamp(13px,1.32vw,15.5px);line-height:2.35;
+    letter-spacing:.06em;margin-bottom:1.5em;text-align:justify;
+    color:rgba(226,234,248,.78);
+  }
+  #about .close{
+    display:inline-block;margin:26px 0 0;cursor:pointer;
+    font-family:var(--mono);font-size:9px;letter-spacing:.26em;
+    color:rgba(233,238,248,.5);border:1px solid rgba(233,238,248,.2);
+    border-radius:999px;padding:10px 18px;transition:.35s;
+  }
+  #about .close:hover{color:#fff;border-color:rgba(233,238,248,.55);}
+  @media (max-width:720px){
+    #about .sheet{width:calc(100% - 44px);}
+  }
 </style>
 </head>
 <body>
@@ -331,6 +379,90 @@
       document.addEventListener('pointerdown', start, { once: true });
     });
   }
+})();
+</script>
+
+<div id="about" aria-hidden="true">
+  <canvas id="aboutSnow" width="1200" height="1200"></canvas>
+  <div class="sheet">
+    <div class="kicker">ABOUT / 关于这场雪</div>
+    <h2>共<em>雪</em> —— 一场雪的距离</h2>
+    <p>普鲁斯特说，真正的记忆不由意志召回，它被气味、温度、光线突然触发。雪大概是最容易触发记忆的东西，因为它同时是冷的和暖的：冷的是天气，暖的是童年。</p>
+    <p>华莱士・史蒂文斯写过《雪人》：要看雪，而不被雪牵动，需要一颗冬天的心。可我们大多数人做不到。雪一落，我们就想起别的事：另一个城市，另一个冬天，一个已经不在这世上的人。</p>
+    <p>这些记忆彼此不同，可唤醒它们的是同一片雪。这就是“共同情感”的物理基础：我们不是记得同一件事，我们是被同一种东西唤醒。</p>
+    <div class="close" id="aboutClose">关 闭 / CLOSE</div>
+  </div>
+</div>
+
+<script>
+/* 展览介绍：一片六重对称的雪花，慢慢转 */
+(function () {
+  var cv = document.getElementById('aboutSnow');
+  var box = document.getElementById('about');
+  var brand = document.getElementById('brand');
+  var close = document.getElementById('aboutClose');
+  if (!cv || !box || !brand) return;
+
+  var W = cv.width, H = cv.height, CX = W / 2, CY = H / 2;
+  var g = cv.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(226,238,255,1)';
+  g.lineCap = 'round';
+
+  function seg(x1, y1, x2, y2, w) {
+    g.lineWidth = w;
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  }
+
+  /* 一片六重对称的枝晶雪花：六条主脉，每条三对羽枝 */
+  var R = CX * 0.62;
+  for (var i = 0; i < 6; i++) {
+    var a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+    var ux = Math.cos(a), uy = Math.sin(a);
+
+    /* 主脉 */
+    seg(CX + ux * R * 0.16, CY + uy * R * 0.16, CX + ux * R, CY + uy * R, 7);
+
+    /* 羽枝 */
+    var tiers = [0.30, 0.50, 0.70];
+    for (var k = 0; k < tiers.length; k++) {
+      var t = tiers[k];
+      var bx = CX + ux * R * t, by = CY + uy * R * t;
+      var l = R * (0.30 - k * 0.06);
+      for (var sgn = -1; sgn <= 1; sgn += 2) {
+        var a2 = a + sgn * (Math.PI / 3);
+        var ex = bx + Math.cos(a2) * l, ey = by + Math.sin(a2) * l;
+        seg(bx, by, ex, ey, 4.2);
+        /* 羽枝上再分一根小叉 */
+        var a3 = a2 + sgn * (Math.PI / 3.4);
+        seg(ex, ey, ex + Math.cos(a3) * l * 0.55, ey + Math.sin(a3) * l * 0.55, 2.6);
+      }
+    }
+
+    /* 尖端两根小叉 */
+    var tx = CX + ux * R, ty = CY + uy * R;
+    for (var s2 = -1; s2 <= 1; s2 += 2) {
+      var a4 = a + s2 * (Math.PI / 3);
+      seg(tx, ty, tx + Math.cos(a4) * R * 0.10, ty + Math.sin(a4) * R * 0.10, 2.2);
+    }
+  }
+
+  /* 中心的六边形 */
+  g.beginPath();
+  for (var h = 0; h < 6; h++) {
+    var ah = (h / 6) * Math.PI * 2 - Math.PI / 2;
+    var px = CX + Math.cos(ah) * R * 0.15, py = CY + Math.sin(ah) * R * 0.15;
+    if (h === 0) g.moveTo(px, py); else g.lineTo(px, py);
+  }
+  g.closePath(); g.lineWidth = 3.5; g.stroke();
+
+  function open() { box.classList.add('on'); box.setAttribute('aria-hidden', 'false'); }
+  function shut() { box.classList.remove('on'); box.setAttribute('aria-hidden', 'true'); }
+
+  brand.addEventListener('click', open);
+  if (close) close.addEventListener('click', shut);
+  box.addEventListener('click', function (e) { if (e.target === box) shut(); });
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
 })();
 </script>
 </body>
