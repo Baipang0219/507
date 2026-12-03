@@ -734,56 +734,123 @@ const PROFILES = [
   'M53 6 Q60 0 69 6 L75 3 L74 7 Q83 5 88 11 L84 11 Q90 17 87 27 L84 34 L84 42 L87 45 Q94 45 96 51 L98 58 Q101 62 96 66 L93 67 C98 84 93 104 91 121 L89 139 Q89 148 85 151 L83 153 L83 159 L80 163 Q81 174 81 188 L84 211 L84 220 L86 224 L86 237 Q65 241 46 238 Q38 235 42 230 Q45 227 53 227 L62 221 L64 215 Q64 211 62 206 L59 188 Q57 174 55 163 L52 154 L48 156 L49 150 L46 152 L47 145 Q44 142 45 136 L49 112 L53 91 Q54 75 59 66 L64 59 L65 54 L63 49 L62 44 Q57 44 56 41 L55 37 L52 36 L53 32 L55 29 Q53 25 54 20 L52 17 L49 20 Q47 16 51 12 L47 12 Q49 8 55 9 Z',
 ];
 
-function silhouetteTexture(side) {
-  const image = document.createElement('canvas');
-  image.width = 512;
-  image.height = 1024;
-  const ctx = image.getContext('2d');
-  const scale = image.height / 240;
-  const path = new Path2D(PROFILES[side]);
+/* 人影：一团会流动的光。
+   先把人的轮廓采样成点云（内部密、边缘散），再用一道沿身体往上跑的光波
+   把这些点逐粒点亮 —— 形状是"虚"的，光是"流"的。 */
+function bodyMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: U.uTime, uTemp: U.uTemp, uPxScale: U.uPxScale,
+      uSnow: U.uSnow, uGlow: U.uGlow,
+      uOp: { value: 0.85 },
+    },
+    vertexShader: `
+      attribute float aSeed, aRim;
+      uniform float uTime, uPxScale, uTemp;
+      varying float vA, vR, vS;
+      void main(){
+        vec3 p = position;
+        float t = uTime;
 
-  const paint = (fill, blur, shadow, shadowBlur) => {
-    ctx.save();
-    if (blur) ctx.filter = `blur(${blur}px)`;
-    if (shadow) { ctx.shadowColor = shadow; ctx.shadowBlur = shadowBlur; }
-    ctx.translate(side === 0 ? -20 : -44, 0);
-    ctx.scale(scale, scale);
-    ctx.fillStyle = fill;
-    ctx.fill(path);
-    ctx.restore();
-  };
+        /* 每一粒都在极轻地飘，形状不会散，但不会僵 */
+        p.x += sin(t * 0.55 + aSeed * 33.0) * 0.012 * (0.3 + aRim);
+        p.y += sin(t * 0.42 + aSeed * 21.0) * 0.010;
+        p.z += cos(t * 0.5 + aSeed * 27.0) * 0.010;
 
-  /* 1) 极淡的冷光，让人影周围有一层空气，不是贴在画面上的一块 */
-  paint('rgba(150,180,220,0.06)', 24, 'rgba(170,200,235,0.20)', 34);
-  /* 2) 本体：深蓝黑，边缘连虚两遍 */
-  paint('rgba(12,12,20,0.92)', 4);
-  paint('rgba(12,12,20,0.60)', 12);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
 
-  /* 3) 脚下化进雪里，别有一道裁切的直边 */
-  ctx.globalCompositeOperation = 'destination-out';
-  const g = ctx.createLinearGradient(0, image.height - 150, 0, image.height);
-  g.addColorStop(0, 'rgba(0,0,0,0)');
-  g.addColorStop(0.62, 'rgba(0,0,0,0.45)');
-  g.addColorStop(1, 'rgba(0,0,0,1)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, image.height - 150, image.width, 150);
-  ctx.globalCompositeOperation = 'source-over';
+        /* 一道光沿着身体往上走：位置不变，亮度在流动 */
+        float wave = fract(position.y * 0.62 - t * 0.30 + aSeed * 0.18);
+        float glow = 0.42 + 0.58 * pow(wave, 6.0);
 
-  const texture = new THREE.CanvasTexture(image);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
+        float sz = (0.012 + 0.012 * aSeed) * (1.0 + glow * 0.9) * uPxScale / max(0.4, -mv.z);
+        gl_PointSize = clamp(sz, 1.0, 26.0);
+
+        float breath = 0.80 + 0.20 * sin(t * 0.9 + position.y * 2.2);
+        vA = breath * (0.55 + 0.45 * glow) * (0.45 + 0.55 * aRim) * (0.55 + 0.45 * aSeed);
+        vR = aRim;
+        vS = aSeed;
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+      uniform vec3 uSnow, uGlow;
+      uniform float uTemp, uOp;
+      varying float vA, vR, vS;
+      void main(){
+        float d = length(gl_PointCoord - 0.5);
+        /* 很软的一点点光，没有硬边 */
+        float a = smoothstep(0.5, 0.0, d);
+        a *= a;
+        if (a < 0.004) discard;
+        vec3 c = mix(uSnow, vec3(1.0), 0.45 + 0.45 * vR);
+        c = mix(c, uGlow, uTemp * 0.22);
+        gl_FragColor = vec4(c, a * vA * 0.95 * uOp);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+}
+
+function buildBody(side, height) {
+  const W = 512, H = 1024;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const scale = H / 240;
+  ctx.translate(side === 0 ? -20 : -44, 0);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(new Path2D(PROFILES[side]));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  let data = null;
+  try { data = ctx.getImageData(0, 0, W, H).data; } catch (err) { data = null; }
+  const inside = (x, y) => (data ? data[(y * W + x) * 4 + 3] > 110 : false);
+
+  const N = 5200;
+  const pos = new Float32Array(N * 3);
+  const seed = new Float32Array(N);
+  const rim = new Float32Array(N);
+  let n = 0, guard = 0;
+  while (n < N && guard < N * 90) {
+    guard++;
+    const x = (Math.random() * W) | 0;
+    const y = (Math.random() * H) | 0;
+    if (!inside(x, y)) continue;
+    const edge =
+      !inside(Math.min(W - 1, x + 2), y) || !inside(Math.max(0, x - 2), y) ||
+      !inside(x, Math.min(H - 1, y + 2)) || !inside(x, Math.max(0, y - 2));
+    if (edge && Math.random() > 0.55) continue;
+    const jx = (Math.random() - 0.5) * 2.0 + (edge ? (Math.random() - 0.5) * 2.8 : 0);
+    const jy = (Math.random() - 0.5) * 2.0 + (edge ? (Math.random() - 0.5) * 2.8 : 0);
+    pos[n * 3] = ((x + jx) / W - 0.5) * (height / 2);
+    pos[n * 3 + 1] = (1 - (y + jy) / H) * height;
+    pos[n * 3 + 2] = (Math.random() - 0.5) * 0.06;
+    seed[n] = Math.random();
+    rim[n] = edge ? 1 : 0.10;
+    n++;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, n * 3), 3));
+  geo.setAttribute('aSeed', new THREE.BufferAttribute(seed.subarray(0, n), 1));
+  geo.setAttribute('aRim', new THREE.BufferAttribute(rim.subarray(0, n), 1));
+  const pts = new THREE.Points(geo, bodyMaterial());
+  pts.frustumCulled = false;
+  return pts;
 }
 
 FIG.forEach((figure, side) => {
   const height = side === 0 ? 1.68 : 1.82;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: silhouetteTexture(side), transparent: true, depthWrite: false, fog: false, toneMapped: false,
-  }));
-  sprite.scale.set(height / 2, height, 1);
-  sprite.position.y = height / 2;
-  figure.group.add(sprite);
-  figure.mat = sprite.material;      // 主循环靠它淡入淡出
+  const body = buildBody(side, height);
+  figure.group.add(body);
+  figure.mat = body.material;      // 主循环靠它做"在场/离场"的明暗
 });
 FIG[0].group.position.set(-2.0, 0, 1.5);
 FIG[1].group.position.set(2.4, 0, 1.1);
@@ -1038,8 +1105,9 @@ function updateFigures(dt, time) {
 
   for (let s = 0; s < 2; s++) {
     const f = FIG[s];
-    const sp = f.has ? 1 : 0.82;
-    f.mat.opacity = lerp(f.mat.opacity, 0.98 * sp, 1 - Math.exp(-3 * dt));
+    const sp = f.has ? 1 : 0.86;
+    const br = 0.88 + 0.12 * Math.sin(time * 0.5 + s * 2.3);
+    f.mat.uniforms.uOp.value = lerp(f.mat.uniforms.uOp.value, sp * br, 1 - Math.exp(-2.2 * dt));
     f.group.rotation.y = Math.atan2(-f.group.position.x, -f.group.position.z) * 0.22;
   }
 
