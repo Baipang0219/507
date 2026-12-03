@@ -192,9 +192,34 @@
     transition:opacity .45s ease;z-index:30;
   }
   #veil.on{opacity:1;}
+
+  /* ── 第 0 层：开场影像，放完再露出雪球 ── */
+  #intro{
+    position:fixed;inset:0;z-index:60;background:#05070f;
+    display:flex;align-items:center;justify-content:center;
+    transition:opacity 1.1s ease, visibility 1.1s;
+  }
+  #intro.gone{opacity:0;visibility:hidden;}
+  #intro video{
+    width:100%;height:100%;object-fit:cover;display:block;
+  }
+  #intro .skip{
+    position:absolute;right:34px;bottom:26px;
+    font-family:var(--mono);font-size:9px;letter-spacing:.22em;
+    color:rgba(233,238,248,.42);cursor:pointer;
+    border:1px solid rgba(233,238,248,.18);border-radius:999px;
+    padding:8px 14px;background:rgba(6,10,20,.35);backdrop-filter:blur(4px);
+    transition:color .3s, border-color .3s;
+  }
+  #intro .skip:hover{color:rgba(233,238,248,.9);border-color:rgba(233,238,248,.5);}
 </style>
 </head>
 <body>
+
+<div id="intro">
+  <video id="introVideo" src="./media/intro.mp4" muted playsinline preload="auto"></video>
+  <div class="skip" id="introSkip">跳 过 / SKIP</div>
+</div>
 
 <canvas id="c"></canvas>
 <div id="vignette"></div>
@@ -263,5 +288,41 @@
 { "imports": { "three": "./vendor/three.module.js" } }
 </script>
 <script type="module" src="./src/main.js"></script>
+
+<script>
+/* 开场影像：播完（或点「跳过」）才露出雪球，后面的一切照旧 */
+(function () {
+  var wrap = document.getElementById('intro');
+  var v = document.getElementById('introVideo');
+  var skip = document.getElementById('introSkip');
+  if (!wrap || !v) return;
+  var done = false;
+
+  function reveal() {
+    if (done) return;
+    done = true;
+    wrap.classList.add('gone');
+    setTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 1300);
+    window.dispatchEvent(new Event('intro:done'));
+  }
+
+  v.addEventListener('ended', reveal);
+  v.addEventListener('error', reveal);
+  if (skip) skip.addEventListener('click', reveal);
+
+  var p = v.play();
+  if (p && p.catch) {
+    p.catch(function () {
+      /* 浏览器拦了自动播放：等用户点一下 */
+      if (skip) skip.textContent = '点 击 开 始 / PLAY';
+      var start = function () {
+        document.removeEventListener('pointerdown', start);
+        v.play().catch(reveal);
+      };
+      document.addEventListener('pointerdown', start, { once: true });
+    });
+  }
+})();
+</script>
 </body>
 </html>
