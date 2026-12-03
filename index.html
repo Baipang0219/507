@@ -203,6 +203,15 @@
   #intro video{
     width:100%;height:100%;object-fit:cover;display:block;
   }
+  #intro .sound{
+    position:absolute;left:34px;bottom:26px;
+    font-family:var(--mono);font-size:9px;letter-spacing:.22em;
+    color:rgba(233,238,248,.78);cursor:pointer;
+    border:1px solid rgba(233,238,248,.3);border-radius:999px;
+    padding:8px 14px;background:rgba(6,10,20,.4);backdrop-filter:blur(4px);
+    transition:color .3s, border-color .3s, background .3s;
+  }
+  #intro .sound:hover{color:#fff;border-color:rgba(233,238,248,.7);background:rgba(16,26,44,.6);}
   #intro .skip{
     position:absolute;right:34px;bottom:26px;
     font-family:var(--mono);font-size:9px;letter-spacing:.22em;
@@ -314,6 +323,7 @@
 
 <div id="intro">
   <video id="introVideo" src="./media/intro.mp4" muted playsinline preload="auto"></video>
+  <div class="sound" id="introSound">开 启 声 音 / SOUND</div>
   <div class="skip" id="introSkip">跳 过 / SKIP</div>
 </div>
 
@@ -412,6 +422,42 @@
     window.dispatchEvent(new Event('intro:done'));
   }
 
+  var soundBtn = document.getElementById('introSound');
+  var unmuted = false;
+
+  function setSoundLabel() {
+    if (!soundBtn) return;
+    soundBtn.textContent = v.muted ? '开 启 声 音 / SOUND' : '关 闭 声 音 / MUTE';
+  }
+
+  function unmute() {
+    if (unmuted) return;
+    v.muted = false;
+    v.volume = 1;
+    unmuted = true;
+    setSoundLabel();
+    /* 有些浏览器要一次手势才肯放声，这里补一次 play */
+    var pp = v.play();
+    if (pp && pp.catch) pp.catch(function () {});
+  }
+
+  if (soundBtn) soundBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    v.muted = !v.muted;
+    unmuted = true;
+    setSoundLabel();
+  });
+
+  /* 标题写着「开启声音」，但多数人直接点画面——那就点哪儿都开 */
+  function firstGesture() {
+    document.removeEventListener('pointerdown', firstGesture, true);
+    document.removeEventListener('keydown', firstGesture, true);
+    unmute();
+  }
+  document.addEventListener('pointerdown', firstGesture, true);
+  document.addEventListener('keydown', firstGesture, true);
+
+  setSoundLabel();
   v.addEventListener('ended', reveal);
   v.addEventListener('error', reveal);
   if (skip) skip.addEventListener('click', reveal);
