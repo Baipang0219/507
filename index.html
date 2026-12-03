@@ -282,6 +282,32 @@
     .about-btn span{display:none;}
     .about-btn{padding:6px;margin-left:9px;}
   }
+
+  /* ── 演示看完之后：进入实景影像 ── */
+  #finaleBtn{
+    display:none;margin-left:8px;
+    color:#0b1220 !important;background:linear-gradient(180deg,#e9f1ff,#bfd2ee) !important;
+    border-color:rgba(233,238,248,.7) !important;font-weight:600;
+    animation:finaleIn .7s ease both;
+  }
+  #finaleBtn.show{display:inline-block;}
+  @keyframes finaleIn{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+
+  #finale{
+    position:fixed;inset:0;z-index:80;display:none;background:#04070e;
+  }
+  #finale.on{display:block;}
+  #finale video{width:100%;height:100%;object-fit:contain;display:block;background:#04070e;}
+  #finale .bar{
+    position:absolute;right:26px;bottom:22px;display:flex;gap:10px;
+    font-family:var(--mono);font-size:9px;letter-spacing:.2em;
+  }
+  #finale .bar div{
+    cursor:pointer;color:rgba(233,238,248,.72);
+    border:1px solid rgba(233,238,248,.28);border-radius:999px;
+    padding:9px 15px;background:rgba(6,10,20,.5);transition:.3s;
+  }
+  #finale .bar div:hover{color:#fff;border-color:rgba(233,238,248,.7);}
 </style>
 </head>
 <body>
@@ -324,6 +350,7 @@
       <div>
         <button id="demo" type="button">播放完整演示</button>
         <button id="camera" type="button" aria-pressed="false">开启摄像头</button>
+        <button id="finaleBtn" type="button">进入实景效果 →</button>
       </div>
     </header>
     <p id="gallery-info" role="status"></p>
@@ -488,6 +515,55 @@
   brand.addEventListener('click', open);
   if (close) close.addEventListener('click', shut);
   box.addEventListener('click', function (e) { if (e.target === box) shut(); });
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
+})();
+</script>
+
+<div id="finale" aria-hidden="true">
+  <video id="finaleVideo" src="./media/finale.mp4" playsinline preload="none"></video>
+  <div class="bar">
+    <div id="finaleSound">开 启 声 音 / SOUND</div>
+    <div id="finaleClose">关 闭 / CLOSE</div>
+  </div>
+</div>
+
+<script>
+/* 演示播完 → 冒出「进入实景效果」→ 播放现场影像 */
+(function () {
+  var btn = document.getElementById('finaleBtn');
+  var box = document.getElementById('finale');
+  var v = document.getElementById('finaleVideo');
+  var close = document.getElementById('finaleClose');
+  var snd = document.getElementById('finaleSound');
+  if (!btn || !box || !v) return;
+
+  function showBtn() { btn.classList.add('show'); }
+  addEventListener('demo:end', showBtn);
+
+  function open() {
+    box.classList.add('on');
+    box.setAttribute('aria-hidden', 'false');
+    v.currentTime = 0;
+    var p = v.play();
+    if (p && p.catch) p.catch(function () {
+      v.muted = true;                       /* 被拦了就先无声放 */
+      v.play().catch(function () {});
+      if (snd) snd.textContent = '开 启 声 音 / SOUND';
+    });
+  }
+  function shut() {
+    box.classList.remove('on');
+    box.setAttribute('aria-hidden', 'true');
+    v.pause();
+  }
+
+  btn.addEventListener('click', open);
+  if (close) close.addEventListener('click', shut);
+  if (snd) snd.addEventListener('click', function () {
+    v.muted = !v.muted;
+    snd.textContent = v.muted ? '开 启 声 音 / SOUND' : '关 闭 声 音 / MUTE';
+  });
+  v.addEventListener('ended', shut);
   addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
 })();
 </script>

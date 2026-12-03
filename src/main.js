@@ -1133,6 +1133,7 @@ function updateFigures(dt, time) {
       if (elapsed >= 20) {
         slider.value = '4.4';
         selectInput('manual');
+        dispatchEvent(new Event('demo:end'));
       }
     }
     return positionPair(dt, -distance / 2, distance / 2);
