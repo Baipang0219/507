@@ -879,11 +879,11 @@ function bodyMaterial() {
         float legMask = 1.0 - smoothstep(0.32, 0.60, position.y);
         float armMask = smoothstep(0.46, 0.60, position.y) * (1.0 - smoothstep(0.78, 0.88, position.y));
 
-        p.x += swing * 0.052 * legMask * uWalkAmt;
-        p.y += lift  * 0.032 * legMask * uWalkAmt;
-        p.x += -swing * 0.028 * armMask * uWalkAmt;
-        p.y += abs(sin(ph)) * 0.017 * uWalkAmt;          /* 每一步身体往上顶一下 */
-        p.x += sin(ph) * 0.009 * uWalkAmt;               /* 重心左右移 */
+        p.x += swing * 0.105 * legMask * uWalkAmt;
+        p.y += lift  * 0.062 * legMask * uWalkAmt;
+        p.x += -swing * 0.055 * armMask * uWalkAmt;
+        p.y += abs(sin(ph)) * 0.030 * uWalkAmt;          /* 每一步身体往上顶一下 */
+        p.x += sin(ph) * 0.016 * uWalkAmt;               /* 重心左右移 */
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -1235,19 +1235,38 @@ function updateFigures(dt, time) {
 
   for (let s = 0; s < 2; s++) {
     const f = FIG[s];
+    if (f.heading === undefined) f.heading = Math.atan2(-f.group.position.x, -f.group.position.z);
     const sp = f.has ? 1 : 0.86;
     const br = 0.88 + 0.12 * Math.sin(time * 0.5 + s * 2.3);
     f.mat.uniforms.uOp.value = lerp(f.mat.uniforms.uOp.value, sp * br, 1 - Math.exp(-2.2 * dt));
-    f.group.rotation.y = Math.atan2(-f.group.position.x, -f.group.position.z) * 0.22;
 
     /* 用真实位移算步频：走得快，腿摆得快；停下就不摆 */
     if (f.lastPos === undefined) f.lastPos = f.group.position.clone();
-    const moved = f.group.position.distanceTo(f.lastPos);
+    const dxm = f.group.position.x - f.lastPos.x;
+    const dzm = f.group.position.z - f.lastPos.z;
+    const moved = Math.hypot(dxm, dzm);
     const speed = moved / Math.max(dt, 1e-3);
     f.lastPos.copy(f.group.position);
 
+    /* 朝行进方向转身：不然会"面朝观众横着飘过去" */
+    if (moved > 1e-4) {
+      const want = Math.atan2(dxm, dzm);
+      let d = want - f.heading;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      f.heading += d * (1 - Math.exp(-6 * dt));
+      f.turn = lerp(f.turn ?? 0, clamp(speed / 0.35, 0, 1), 1 - Math.exp(-4 * dt));
+    }
+    /* 站住时转回面向观众 */
+    const faceCam = Math.atan2(-f.group.position.x, -f.group.position.z);
+    let dh = faceCam - f.heading;
+    while (dh > Math.PI) dh -= Math.PI * 2;
+    while (dh < -Math.PI) dh += Math.PI * 2;
+    f.heading += dh * (1 - Math.exp(-1.6 * dt)) * (1 - (f.turn || 0));
+    f.group.rotation.y = f.heading;
+
     const amt = clamp(speed / 0.45, 0, 1);                  /* 0 = 站着，1 = 正常步速 */
-    f.walk = (f.walk || 0) + moved * 9.0;                   /* 步频跟走过的距离挂钩 */
+    f.walk = (f.walk || 0) + moved * 6.2;                   /* 步频跟走过的距离挂钩 */
     f.mat.uniforms.uWalk.value = f.walk;
     f.mat.uniforms.uWalkAmt.value = lerp(f.mat.uniforms.uWalkAmt.value, amt, 1 - Math.exp(-7 * dt));
   }
