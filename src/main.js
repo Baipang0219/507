@@ -872,15 +872,16 @@ function bodyMaterial() {
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
 
-        /* 一道光沿着身体往上走：位置不变，亮度在流动 */
-        float wave = fract(position.y * 0.62 - t * 0.30 + aSeed * 0.18);
-        float glow = 0.42 + 0.58 * pow(wave, 6.0);
+        /* 流光：两道窄光带沿着身体往上流，其余部分只留极淡的尘 */
+        float w1 = fract(position.y * 0.95 - t * 0.55 + aSeed * 0.10);
+        float w2 = fract(position.y * 0.62 - t * 0.31 + aSeed * 0.18 + 0.42);
+        float glow = 1.30 * pow(w1, 12.0) + 0.90 * pow(w2, 18.0);
 
-        float sz = (0.012 + 0.012 * aSeed) * (1.0 + glow * 0.9) * uPxScale / max(0.4, -mv.z);
-        gl_PointSize = clamp(sz, 1.0, 26.0);
+        float sz = (0.0075 + 0.0075 * aSeed) * (1.0 + glow * 1.6) * uPxScale / max(0.4, -mv.z);
+        gl_PointSize = clamp(sz, 1.0, 24.0);
 
-        float breath = 0.80 + 0.20 * sin(t * 0.9 + position.y * 2.2);
-        vA = breath * (0.55 + 0.45 * glow) * (0.45 + 0.55 * aRim) * (0.55 + 0.45 * aSeed);
+        float breath = 0.86 + 0.14 * sin(t * 0.9 + position.y * 2.2);
+        vA = breath * (0.40 + glow) * (0.45 + 0.55 * aRim) * (0.55 + 0.45 * aSeed);
         vR = aRim;
         vS = aSeed;
       }
@@ -891,14 +892,14 @@ function bodyMaterial() {
       uniform float uTemp, uOp;
       varying float vA, vR, vS;
       void main(){
-        float d = length(gl_PointCoord - 0.5);
-        /* 很软的一点点光，没有硬边 */
-        float a = smoothstep(0.5, 0.0, d);
+        vec2 q = gl_PointCoord - 0.5;
+        q.x *= 1.7;                       /* 横向压窄 → 竖着的短光条，像流下来的一道 */
+        float a = smoothstep(0.5, 0.0, length(q));
         a *= a;
         if (a < 0.004) discard;
-        vec3 c = mix(uSnow, vec3(1.0), 0.45 + 0.45 * vR);
+        vec3 c = mix(uSnow, vec3(1.0), 0.30 + 0.50 * vR);
         c = mix(c, uGlow, uTemp * 0.22);
-        gl_FragColor = vec4(c, a * vA * 0.95 * uOp);
+        gl_FragColor = vec4(c, a * vA * 1.15 * uOp);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
