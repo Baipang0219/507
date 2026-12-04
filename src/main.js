@@ -120,7 +120,6 @@ const U = {
   uDev: { value: 0 },
   uPuff: { value: 0 },
   uPuffPh: { value: 0 },
-  uSnowB: { value: new THREE.Color() },
   uVel0: { value: new THREE.Vector2(0, -1) },
   uVel1: { value: new THREE.Vector2(0, -1) },
 
@@ -586,7 +585,8 @@ scene.add(hazeBand);
 
 /* -------------------------------------------------------------- 5 雪 */
 /* 两半边的雪分别跟随 A、B，中间的雪线随距离合拢。 */
-const SNOW_N = 12000;
+const SNOW_BASE_N = 12000;
+const SNOW_N = 19000;
 const snowGeo = new THREE.BufferGeometry();
 {
   const pos = new Float32Array(SNOW_N * 3);
@@ -604,20 +604,105 @@ const snowGeo = new THREE.BufferGeometry();
   snowGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
   snowGeo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
+  snowGeo.setDrawRange(0, SNOW_BASE_N);
 }
+
+const cameraHands = Array.from({ length: 4 }, () => new THREE.Vector4());
+const cameraSnow = { value: 0 };
+const snowParticleColor = { value: new THREE.Color(0.05, 0.52, 1.0) };
+const closeSnowColor = { value: new THREE.Color(0x265aff) };
+
+// Ambient flakes follow the rear wall as the camera orbits the exhibition.
+const backdropSnow = new THREE.BufferGeometry();
+{
+  const count = 6800;
+  const positions = new Float32Array(count * 3);
+  const seeds = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = Math.random() * Math.PI * 2;
+    positions[i * 3 + 1] = Math.random();
+    positions[i * 3 + 2] = ROOM.R - 0.18 - Math.random() * 0.48;
+    seeds[i] = Math.random();
+  }
+  backdropSnow.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  backdropSnow.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+}
+const rearFlakes = new THREE.Points(backdropSnow, new THREE.ShaderMaterial({
+  uniforms: {
+    uTime: U.uTime, uPxScale: U.uPxScale, uDPR: U.uDPR,
+    uSnow: { value: new THREE.Color(0x1479e9) },
+  },
+  vertexShader: `
+    attribute float aSeed;
+    uniform float uTime, uPxScale, uDPR;
+    varying float vOpacity, vSize, vAngle;
+    void main() {
+      float seed = aSeed;
+      float angle = position.x + uTime * mix(-0.016, 0.023, seed)
+        + sin(uTime * 0.27 + seed * 26.0) * 0.055;
+      vec2 radial = vec2(sin(angle), cos(angle));
+      float height = fract(position.y - uTime * mix(0.018, 0.056, seed));
+      vec3 p = vec3(radial.x * position.z, 0.08 + height * 3.84, radial.y * position.z);
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      float scale = mix(0.019, 0.26, pow(seed, 4.0));
+      gl_PointSize = clamp(scale * uPxScale / max(1.0, -mv.z), 1.0, 23.0 * uDPR);
+      vSize = gl_PointSize / uDPR;
+      vAngle = seed * 6.2831853 + uTime * mix(-0.35, 0.41, seed);
+      float rear = smoothstep(0.02, 0.78, -dot(radial, normalize(cameraPosition.xz)));
+      float edge = smoothstep(0.0, 0.17, height) * (1.0 - smoothstep(0.87, 1.0, height));
+      float cloud = 0.38 + 0.62 * pow(0.5 + 0.5 * sin(angle * 7.0 + height * 17.0 + uTime * 0.48), 2.0);
+      vOpacity = rear * edge * cloud * mix(0.27, 0.78, seed);
+    }
+  `,
+  fragmentShader: `
+    precision highp float;
+    uniform vec3 uSnow;
+    varying float vOpacity, vSize, vAngle;
+    void main() {
+      vec2 p = gl_PointCoord * 2.0 - 1.0;
+      float radius = length(p);
+      if (radius > 1.0 || vOpacity < 0.003) discard;
+
+      // Fold the point into one of the six identical crystal branches.
+      float wedge = mod(atan(p.y, p.x) - vAngle + 0.5235988, 1.0471976) - 0.5235988;
+      vec2 arm = vec2(cos(wedge), abs(sin(wedge))) * radius;
+      float spine = (1.0 - smoothstep(0.03, 0.11, arm.y))
+        * (1.0 - smoothstep(0.73, 0.94, arm.x));
+      float twig = 1.0 - smoothstep(0.025, 0.09, min(
+        abs(arm.y - (arm.x - 0.33) * 0.85),
+        abs(arm.y - (arm.x - 0.58) * 0.85)));
+      twig *= smoothstep(0.32, 0.46, arm.x) * (1.0 - smoothstep(0.73, 0.85, arm.x));
+      float point = 1.0 - smoothstep(0.08, 0.64, radius);
+      float shape = mix(point, max(spine, twig * 0.78), smoothstep(3.0, 8.0, vSize));
+      float halo = (1.0 - smoothstep(0.0, 0.92, radius)) * 0.19;
+      gl_FragColor = vec4(uSnow, (shape + halo) * vOpacity);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }
+  `,
+  transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
+}));
+rearFlakes.frustumCulled = false;
+rearFlakes.renderOrder = -3;
+scene.add(rearFlakes);
 
 const snowMat = new THREE.ShaderMaterial({
   uniforms: {
-    uTime: U.uTime, uTemp: U.uTemp, uSnow: U.uSnow, uSnowB: U.uSnowB, uGlow: U.uGlow,
+    uTime: U.uTime, uTemp: U.uTemp, uSnow: snowParticleColor,
+    uCloseSnow: closeSnowColor,
     uDPR: U.uDPR, uPxScale: U.uPxScale, uSeam: U.uSeam,
     uMid: U.uMid, uAxis: U.uAxis, uPos0: U.uPos0, uPos1: U.uPos1,
     uVel0: U.uVel0, uVel1: U.uVel1,
+    uCameraHands: { value: cameraHands }, uCameraSnow: cameraSnow,
   },
   vertexShader: `
     attribute float aSeed, aSide;
     uniform float uTime, uTemp, uDPR, uPxScale, uSeam;
     uniform vec2 uMid, uAxis, uPos0, uPos1, uVel0, uVel1;
-    varying float vA, vS, vSide, vSz, vRot;
+    uniform vec4 uCameraHands[4];
+    uniform float uCameraSnow;
+    varying float vA, vS, vSz, vRot;
 
     void main(){
       vec3 p = position;
@@ -661,6 +746,16 @@ const snowMat = new THREE.ShaderMaterial({
       }
       p += lift;
 
+      // 手腕附近的雪向外散开并卷起。
+      for (int i = 0; i < 4; i++) {
+        vec4 hand = uCameraHands[i];
+        vec3 offset = p - hand.xyz;
+        float weight = (1.0 - smoothstep(0.12, 1.15, length(offset))) * hand.w;
+        vec3 away = normalize(offset + vec3(0.0001));
+        p += (away * 0.55 + vec3(-away.y, away.x, 0.0) * 0.24) * weight;
+        p.y += 0.20 * weight;
+      }
+
       /* 雪线：两人中间那条缝，越近越合 */
       float seam = abs(dot(p.xz - uMid, uAxis));
       float gap = smoothstep(0.0, max(0.06, uSeam), seam);
@@ -669,20 +764,21 @@ const snowMat = new THREE.ShaderMaterial({
       gl_Position = projectionMatrix * mv;
 
       float z = max(0.35, -mv.z);
-      gl_PointSize = clamp((0.017 + 0.031 * s) * uPxScale / z, 1.0, 42.0 * uDPR);
+      float storm = smoothstep(0.12, 0.72, uTemp);
+      gl_PointSize = clamp((0.017 + 0.031 * s) * mix(1.0, 1.18, storm) * uPxScale / z, 1.0, 42.0 * uDPR);
       vSz = gl_PointSize;
       vRot = s * 6.2831853;
 
-      vA = gap * smoothstep(16.0, 2.0, -mv.z) * (0.45 + 0.55 * s);
+      vA = mix(gap, 1.0, uCameraSnow * 0.65) * smoothstep(16.0, 2.0, -mv.z) * (0.45 + 0.55 * s);
       vS = s;
-      vSide = aSide;
     }
   `,
   fragmentShader: `
     precision highp float;
-    uniform vec3 uSnow, uSnowB, uGlow;
+    uniform vec3 uSnow, uCloseSnow;
     uniform float uTemp;
-    varying float vA, vS, vSide, vSz, vRot;
+    uniform float uCameraSnow;
+    varying float vA, vS, vSz, vRot;
     void main(){
       vec2 q = gl_PointCoord - 0.5;
       q = mat2(cos(vRot), -sin(vRot), sin(vRot), cos(vRot)) * q;   /* 每片随机角度 */
@@ -701,17 +797,15 @@ const snowMat = new THREE.ShaderMaterial({
                     smoothstep(4.0, 11.0, vSz));
       if (a < 0.004) discard;
 
-      vec3 c = vSide < 0.5 ? uSnow : uSnowB;
-      c = mix(c, uGlow, uTemp * 0.25);
-      c = mix(c, vec3(0.05, 0.52, 1.0), 0.90 * (1.0 - uTemp * 0.88));  /* 冷场是很纯的青蓝，暖场才回暖 */
-
-      float birth = smoothstep(0.0, 0.30, uTemp);   /* 开场不下雪，人走近了才落 */
-      gl_FragColor = vec4(c * (0.55 + 0.45 * vS), a * vA * 0.52 * birth);
+      float birth = max(smoothstep(0.0, 0.30, uTemp), uCameraSnow * 0.85);
+      vec3 color = mix(uSnow, uCloseSnow, smoothstep(0.12, 0.72, uTemp));
+      float opacity = mix(0.52, 0.64, smoothstep(0.12, 0.72, uTemp));
+      gl_FragColor = vec4(color * (0.55 + 0.45 * vS), a * vA * opacity * birth);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }
   `,
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
 });
 const snow = new THREE.Points(snowGeo, snowMat);
 snow.frustumCulled = false;
@@ -733,7 +827,7 @@ const bokehGeo = new THREE.BufferGeometry();
   bokehGeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
 }
 const bokeh = new THREE.Points(bokehGeo, new THREE.ShaderMaterial({
-  uniforms: { uTime: U.uTime, uTemp: U.uTemp, uSnow: U.uSnow, uDPR: U.uDPR, uCam: { value: new THREE.Vector2() } },
+  uniforms: { uTime: U.uTime, uTemp: U.uTemp, uSnow: snowParticleColor, uDPR: U.uDPR, uCam: { value: new THREE.Vector2() } },
   vertexShader: `
     attribute float aSeed;
     uniform float uTime, uTemp, uDPR;
@@ -798,7 +892,7 @@ function makeFigure() {
   ag.setAttribute('position', new THREE.BufferAttribute(ap, 3));
   ag.setAttribute('aSeed', new THREE.BufferAttribute(as, 1));
   const aura = new THREE.Points(ag, new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uTemp: U.uTemp, uSnow: U.uSnow, uPxScale: U.uPxScale },
+    uniforms: { uTime: U.uTime, uTemp: U.uTemp, uSnow: snowParticleColor, uPxScale: U.uPxScale },
     vertexShader: `
       attribute float aSeed;
       uniform float uTime, uPxScale, uTemp, uWalk, uWalkAmt;
@@ -817,12 +911,11 @@ function makeFigure() {
     fragmentShader: `
       precision highp float;
       varying float vA;
-      uniform vec3 uSnow, uGlow;
-      uniform float uTemp;
+      uniform vec3 uSnow;
       void main(){
         float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5));
         if (a < 0.01) discard;
-        gl_FragColor = vec4(mix(uSnow, uGlow, uTemp * 0.5), a * vA * 0.10);
+        gl_FragColor = vec4(uSnow, a * vA * 0.10);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -849,41 +942,82 @@ const PROFILES = [
 /* 人影：一团会流动的光。
    先把人的轮廓采样成点云（内部密、边缘散），再用一道沿身体往上跑的光波
    把这些点逐粒点亮 —— 形状是"虚"的，光是"流"的。 */
-function bodyMaterial() {
+function bodyMaterial(height, hipX, forward) {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: U.uTime, uTemp: U.uTemp, uPxScale: U.uPxScale,
       uSnow: U.uSnow, uGlow: U.uGlow,
       uOp: { value: 0.85 },
       uWalk: { value: 0.0 }, uWalkAmt: { value: 0.0 },
+      uHeight: { value: height }, uHipX: { value: hipX }, uForward: { value: forward },
     },
     vertexShader: `
       attribute float aSeed, aRim;
       uniform float uTime, uPxScale, uTemp, uWalk, uWalkAmt;
+      uniform float uHeight, uHipX, uForward;
       varying float vA, vR, vS;
+
+      // 把轮廓上的粒子沿骨段旋转，保持大腿和小腿的长度。
+      vec2 poseSegment(vec2 point, vec2 restJoint, vec2 joint, vec2 nextJoint) {
+        vec2 down = normalize(nextJoint - joint);
+        vec2 across = vec2(-down.y, down.x);
+        vec2 offset = point - restJoint;
+        return joint + across * offset.x - down * offset.y;
+      }
+
       void main(){
         vec3 p = position;
         float t = uTime;
+        vec2 rest = position.xy / uHeight;
+        rest.x -= uHipX;
 
-        /* 呼吸：走路时几乎停掉，不然会显得在飘 */
+        float side = position.z < 0.0 ? 0.0 : 0.5;
+        float cycle = fract(uWalk + side);
+        float stance = min(cycle / 0.62, 1.0);
+        float swing = clamp((cycle - 0.62) / 0.38, 0.0, 1.0);
+        float travel = mix(0.12, -0.12, stance) + 0.24 * smoothstep(0.0, 1.0, swing);
+        float lift = 0.078 * sin(swing * 3.14159265);
+        float rise = 0.009 * (0.5 - 0.5 * cos(uWalk * 12.5663706));
+        float shift = 0.009 * sin(uWalk * 6.2831853);
+
+        vec2 restHip = vec2(0.0, 0.48);
+        vec2 restKnee = vec2(0.0, 0.255);
+        vec2 restAnkle = vec2(0.0, 0.03);
+        vec2 hip = restHip + vec2(shift, rise - 0.025);
+        vec2 ankle = restAnkle + vec2(travel * uForward, lift);
+        vec2 legAxis = ankle - hip;
+        float extension = min(length(legAxis), 0.4495);
+        legAxis = normalize(legAxis);
+        ankle = hip + legAxis * extension;
+        vec2 knee = (hip + ankle) * 0.5
+          + vec2(-legAxis.y, legAxis.x) * uForward
+          * sqrt(max(0.0, 0.225 * 0.225 - extension * extension * 0.25));
+        vec2 thigh = poseSegment(rest, restHip, hip, knee);
+        vec2 shin = poseSegment(rest, restKnee, knee, ankle);
+        vec2 leg = mix(shin, thigh, smoothstep(0.245, 0.265, rest.y));
+        leg = mix(rest + ankle - restAnkle, leg, smoothstep(0.024, 0.043, rest.y));
+
+        vec2 torso = rest + hip - restHip;
+        vec2 shoulder = vec2(0.0, 0.73);
+        vec2 restElbow = shoulder - vec2(0.0, 0.13);
+        vec2 posedShoulder = shoulder + hip - restHip;
+        float armAngle = -travel * uForward * 2.65;
+        float elbowAngle = armAngle + uForward * (0.10 + 0.08 * smoothstep(-0.12, 0.12, -travel));
+        vec2 elbow = posedShoulder + 0.13 * vec2(sin(armAngle), -cos(armAngle));
+        vec2 wrist = elbow + 0.13 * vec2(sin(elbowAngle), -cos(elbowAngle));
+        vec2 upperArm = poseSegment(rest, shoulder, posedShoulder, elbow);
+        vec2 forearm = poseSegment(rest, restElbow, elbow, wrist);
+        vec2 arm = mix(forearm, upperArm, smoothstep(0.575, 0.625, rest.y));
+        float armWeight = smoothstep(0.013, 0.042, abs(rest.x))
+          * smoothstep(0.43, 0.50, rest.y) * (1.0 - smoothstep(0.66, 0.74, rest.y));
+        vec2 posed = mix(torso, leg, 1.0 - smoothstep(0.46, 0.52, rest.y));
+        posed = mix(posed, arm, armWeight);
+        p.xy += (posed - rest) * uHeight * uWalkAmt;
+
         float idle = 1.0 - uWalkAmt * 0.85;
         p.x += sin(t * 0.55 + aSeed * 33.0) * 0.012 * (0.3 + aRim) * idle;
         p.y += sin(t * 0.42 + aSeed * 21.0) * 0.010 * idle;
         p.z += cos(t * 0.5 + aSeed * 27.0) * 0.010 * idle;
-
-        /* 走路：左右腿反相摆动，抬脚有起伏，手臂反向甩 */
-        float ph = uWalk;
-        float sd = position.x > 0.0 ? 0.0 : 3.14159265;   /* 左右脚差半拍 */
-        float swing = sin(ph + sd);
-        float lift  = max(0.0, sin(ph + sd));
-        float legMask = 1.0 - smoothstep(0.32, 0.60, position.y);
-        float armMask = smoothstep(0.46, 0.60, position.y) * (1.0 - smoothstep(0.78, 0.88, position.y));
-
-        p.x += swing * 0.105 * legMask * uWalkAmt;
-        p.y += lift  * 0.062 * legMask * uWalkAmt;
-        p.x += -swing * 0.055 * armMask * uWalkAmt;
-        p.y += abs(sin(ph)) * 0.030 * uWalkAmt;          /* 每一步身体往上顶一下 */
-        p.x += sin(ph) * 0.016 * uWalkAmt;               /* 重心左右移 */
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -969,7 +1103,7 @@ function buildBody(side, height) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, n * 3), 3));
   geo.setAttribute('aSeed', new THREE.BufferAttribute(seed.subarray(0, n), 1));
   geo.setAttribute('aRim', new THREE.BufferAttribute(rim.subarray(0, n), 1));
-  const pts = new THREE.Points(geo, bodyMaterial());
+  const pts = new THREE.Points(geo, bodyMaterial(height, side === 0 ? 0.015 : -0.004, side === 0 ? 1 : -1));
   pts.frustumCulled = false;
   return pts;
 }
@@ -1046,6 +1180,7 @@ function onUp(e) {
   active[rec.slot] = null;
   FIG[rec.slot].has = false;
   pointers.delete(e.pointerId);
+  if (sound.on && sound.music.paused) sound.syncMusic();
   if (!pointers.size && !CLEAN) inputMode = 'manual';
 }
 
@@ -1060,6 +1195,7 @@ const slider = document.getElementById('separation');
 const cameraButton = document.getElementById('camera');
 const demoButton = document.getElementById('demo');
 const galleryState = document.getElementById('gallery-state');
+const galleryControls = document.getElementById('controls');
 const galleryInfo = document.getElementById('gallery-info');
 const separationValue = document.getElementById('separation-value');
 const configuredSpan = Number(params.get('cameraSpan'));
@@ -1077,6 +1213,8 @@ function selectInput(next) {
   cameraLoading = false;
   cameraMessage = '';
   inputMode = next;
+  cameraSnow.value = 0;
+  for (const hand of cameraHands) hand.w = 0;
   cameraButton.textContent = '开启摄像头';
   cameraButton.setAttribute('aria-pressed', 'false');
 }
@@ -1134,6 +1272,28 @@ function positionPair(dt, left, right, visible = 2) {
   return FIG[0].pos.distanceTo(FIG[1].pos);
 }
 
+function updateCameraSnow(dt, people) {
+  const blend = 1 - Math.exp(-12 * dt);
+  cameraSnow.value = lerp(cameraSnow.value, people.length ? 1 : 0, blend);
+  const cos = Math.cos(spin), sin = Math.sin(spin);
+  for (const [i, hand] of cameraHands.entries()) {
+    const wrist = people[Math.floor(i / 2)]?.wrists[i % 2];
+    if (!wrist) {
+      hand.w = lerp(hand.w, 0, blend);
+      continue;
+    }
+    const x = (wrist.x - 0.5) * cameraSpan;
+    const y = (1 - wrist.y) * 2.6;
+    const z = 0.8;
+    const worldX = x * cos + z * sin;
+    const worldZ = -x * sin + z * cos;
+    if (hand.w < 0.04) hand.set(worldX, y, worldZ, 0);
+    const motion = Math.hypot(hand.x - worldX, hand.y - y, hand.z - worldZ);
+    hand.set(lerp(hand.x, worldX, blend), lerp(hand.y, y, blend),
+      lerp(hand.z, worldZ, blend), lerp(hand.w, clamp(0.32 + motion * 2.8, 0, 1), blend));
+  }
+}
+
 let lastMode = -1;
 let spin = 0;
 const DBG = { puff: null };
@@ -1166,9 +1326,13 @@ function updateGait(dt, time) {
     f.heading += dh * (1 - Math.exp(-5 * dt));
     f.group.rotation.y = f.heading;
 
-    const amt = Math.max(clamp(speed / 0.45, 0, 1), f.forceWalk || 0);   /* 0 = 站着，1 = 正常步速 */
-    f.walk = (f.walk || 0) + moved * 6.2 + (f.forceWalk ? dt * 6.0 : 0);
-    f.mat.uniforms.uWalk.value = f.walk;
+    const localTravel = dxm * Math.cos(f.heading) - dzm * Math.sin(f.heading);
+    if (Math.abs(localTravel) > dt * 0.12) {
+      f.mat.uniforms.uForward.value = Math.sign(localTravel);
+    }
+    const amt = clamp((speed - 0.04) / 0.50, 0, 1);
+    if (speed > 0.04) f.walk = ((f.walk || 0) + moved / 0.68) % 1;
+    f.mat.uniforms.uWalk.value = f.walk || 0;
     f.mat.uniforms.uWalkAmt.value = lerp(f.mat.uniforms.uWalkAmt.value, amt, 1 - Math.exp(-7 * dt));
   }
 
@@ -1178,17 +1342,18 @@ function updateFigures(dt, time) {
   FIG.forEach((figure) => { figure.group.visible = true; });
   if (LOCK_T === null && inputMode !== 'touch') {
     if (inputMode === 'camera') {
-      let xs;
+      let people;
       try {
-        xs = cameraInput.read(performance.now());
+        people = cameraInput.read(performance.now());
       } catch (error) {
         cameraFailed(error);
-        xs = [];
+        people = [];
       }
-      detected = xs.length;
+      detected = people.length;
       if (inputMode === 'camera') {
-        const left = (xs[0] ?? 0.1) - 0.5;
-        const right = (xs[1] ?? 0.9) - 0.5;
+        updateCameraSnow(dt, people);
+        const left = (people[0]?.x ?? 0.1) - 0.5;
+        const right = (people[1]?.x ?? 0.9) - 0.5;
         const distance = positionPair(dt, left * cameraSpan, right * cameraSpan, detected);
         return detected === 2 ? distance : 4.4;
       }
@@ -1199,9 +1364,6 @@ function updateFigures(dt, time) {
       const elapsed = time - demoStarted;
       const closeness = Math.min(smooth(clamp(elapsed / 7, 0, 1)), smooth(clamp((20 - elapsed) / 6, 0, 1)));
       distance = lerp(4.4, 0.8, closeness);
-      /* 演示期间强制走起来：不依赖位移采样，保证一定看得到步态 */
-      const walkingNow = elapsed < 19.5 ? clamp(closeness * 3.0, 0, 1) : 0;
-      FIG.forEach((f) => { f.forceWalk = walkingNow; });
       if (elapsed >= 20) {
         slider.value = '4.4';
         selectInput('manual');
@@ -1275,7 +1437,57 @@ function updateFigures(dt, time) {
 
 /* -------------------------------------------------------------- 声音 */
 class Sound {
-  constructor() { this.ready = false; this.on = false; }
+  constructor() {
+    this.ready = false;
+    this.on = false;
+    this.music = new Audio(new URL('../media/bensound-longnight.wav', import.meta.url));
+    this.music.loop = true;
+    this.music.preload = 'metadata';
+    this.music.volume = 0.55;
+    this.button = document.getElementById('sound');
+    this.status = document.getElementById('music-status');
+    this.finale = document.getElementById('finaleVideo');
+    this.finale.addEventListener('play', () => this.syncMusic());
+    this.finale.addEventListener('pause', () => this.syncMusic());
+  }
+  async syncMusic() {
+    if (!this.on || !this.finale.paused) {
+      this.music.pause();
+      this.status.textContent = '';
+      return;
+    }
+    if (this.loadingMusic) return;
+    try {
+      await this.music.play();
+      this.status.textContent = '';
+    } catch (error) {
+      if (error.name === 'AbortError' || !this.on || !this.finale.paused) return;
+      if (error.name === 'NotAllowedError' || this.music.src.startsWith('blob:')) {
+        this.status.textContent = '请点击扬声器图标重试播放。';
+        return;
+      }
+      if (this.loadingMusic) return;
+      this.loadingMusic = true;
+      this.status.textContent = '正在载入《Long Night》…';
+      try {
+        const response = await fetch(this.music.src);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const bytes = await response.arrayBuffer();
+        if (new TextDecoder().decode(bytes.slice(0, 4)) !== 'RIFF') {
+          throw new Error('响应不是 WAV 音频');
+        }
+        this.music.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+      } catch (loadError) {
+        if (this.on && this.finale.paused) {
+          this.status.textContent = `配乐加载失败（${loadError.message}）`;
+        }
+        return;
+      } finally {
+        this.loadingMusic = false;
+      }
+      if (this.on && this.finale.paused) await this.syncMusic();
+    }
+  }
   start() {
     if (this.ready) return;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -1323,11 +1535,12 @@ class Sound {
     this.ready = true;
   }
   enable(on) {
+    this.on = on;
+    this.syncMusic();
     this.start();
     if (!this.ready) return;
-    this.on = on;
     if (this.ctx.state === 'suspended') this.ctx.resume();
-    this.master.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.5);
+    this.master.gain.setTargetAtTime(on ? 0.25 : 0, this.ctx.currentTime, 0.5);
   }
   update(temp) {
     if (!this.ready || !this.on) return;
@@ -1363,7 +1576,7 @@ function enter() {
 }
 el.sound.addEventListener('click', (e) => {
   e.preventDefault(); e.stopPropagation();
-  const on = sound.on !== true;
+  const on = !sound.on || (!sound.loadingMusic && sound.music.paused && sound.finale.paused);
   sound.enable(on);
   el.sound.classList.toggle('muted', !on);
 });
@@ -1374,6 +1587,13 @@ if (LOCK_T !== null || CLEAN || EXHIBITION) {
   document.body.classList.add('entered');
   entered = true;
   if (EXHIBITION && !CLEAN) document.body.classList.add('in-gallery');
+}
+if (EXHIBITION && !CLEAN) {
+  document.addEventListener('click', (event) => {
+    if (el.sound.contains(event.target) || event.target.closest('a, #home')) return;
+    sound.enable(true);
+    el.sound.classList.remove('muted');
+  }, { once: true, capture: true });
 }
 
 let lastUI = 0;
@@ -1394,13 +1614,21 @@ function updateHUD(temp, dist, nPtr) {
   galleryState.textContent = waiting ? '等待两位观众' :
     motorRunning ? '雪花树转动中' : dist < 3.2 ? '光迹跟随' : '等待靠近';
   const message = cameraMessage || (inputMode === 'camera'
-    ? cameraLoading ? '正在启动摄像头和识别模型…' : waiting ? '请两人并排进入摄像头画面。' : '摄像头已识别两位观众。'
+    ? cameraLoading ? '正在启动摄像头和识别模型…'
+      : detected === 0 ? '请站进摄像头画面，抬手拨动雪花。'
+      : '挥手拨动雪花。两位观众靠近时可触发雪花树。'
     : inputMode === 'demo' ? '演示中 · 靠近、相变、分开' : '拖动滑杆，让两个人靠近。');
   const info = cameraMessage || waiting || inputMode === 'demo' ? message
     : motorRunning ? '两人已进入感应区，装置正在旋转。'
     : '请让两人同时靠近中央装置。';
   if (galleryInfo.textContent !== info) galleryInfo.textContent = info;
   separationValue.value = waiting ? '—' : (inputMode === 'camera' ? '约 ' : '') + dist.toFixed(2) + ' m';
+  const flow = motorRunning ? 'active' : 'idle';
+  if (galleryControls.dataset.flow !== flow) galleryControls.dataset.flow = flow;
+  const demoActive = String(inputMode === 'demo');
+  if (demoButton.dataset.active !== demoActive) demoButton.dataset.active = demoActive;
+  const fill = `${(Number(slider.value) - Number(slider.min)) / (Number(slider.max) - Number(slider.min)) * 100}%`;
+  if (slider.style.getPropertyValue('--distance-fill') !== fill) slider.style.setProperty('--distance-fill', fill);
 }
 
 /* ==========================================================================
@@ -1778,7 +2006,6 @@ function updateCover(dt, t) {
 const clock = new THREE.Clock();
 let time = 0;
 let temp = 0;
-const SNOW_B_TINT = new THREE.Color(0xa9b0ff);
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -1834,6 +2061,8 @@ function tick() {
   U.uGlow.value.copy(cur.glow);
   U.uSnow.value.copy(cur.snow);
   U.uTemp.value = temp;
+  const snowDensity = smooth(clamp((temp - 0.12) / 0.60, 0, 1));
+  snowGeo.setDrawRange(0, Math.round(lerp(SNOW_BASE_N, SNOW_N, snowDensity)));
 
   U.uFocus.value.set(
     (FIG[0].group.position.x + FIG[1].group.position.x) * 0.5,
@@ -1899,7 +2128,6 @@ function tick() {
     U.uVel1.value.copy(VEL[1]);
   }
   U.uSeam.value = 1.05 * (1 - smooth(clamp((3.2 - d) / 2.4, 0, 1)));
-  U.uSnowB.value.copy(cur.snow).lerp(SNOW_B_TINT, 0.7);
 
   /* 两人之间 */
   between.position.set(

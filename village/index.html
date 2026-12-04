@@ -25,6 +25,7 @@
     .header-right .journey-label,.sound{border:1px solid var(--line);border-radius:30px;padding:9px 14px}
     .sound{background:rgba(15,23,45,.25);font-size:11px;letter-spacing:.1em;white-space:nowrap}
     .sound-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .sound-status.visible{position:static;width:auto;height:auto;clip-path:none;font-size:13px;margin-top:8px}
     main{flex:1;display:flex;align-items:center;padding:55px 0 100px}
     .intro{max-width:510px;margin-top:-3vh}
     .eyebrow{display:flex;align-items:center;gap:12px;font-family:Arial,sans-serif;font-size:10px;letter-spacing:.24em;color:#e1eaff}
@@ -32,7 +33,9 @@
     h1{font-size:clamp(54px,7vw,104px);font-weight:400;letter-spacing:.12em;line-height:1.15;margin:23px 0 17px;text-shadow:0 3px 28px rgba(0,0,0,.2)}
     .subtitle{font-size:clamp(14px,1.35vw,17px);letter-spacing:.27em;line-height:2;color:#edf1fb}
     .description{max-width:390px;margin:26px 0 0;color:#d5e0f3;font-size:13px;line-height:2.2;letter-spacing:.09em}
-    .hint{display:flex;align-items:center;gap:10px;margin-top:31px;color:#dce8ff;font-size:11px;letter-spacing:.14em}
+    .hint{display:flex;width:fit-content;align-items:center;gap:10px;margin-top:31px;color:#dce8ff;font-size:11px;letter-spacing:.14em;text-decoration:none}
+    .hint:hover span:last-child{text-decoration:underline;text-underline-offset:4px}
+    .hint:focus-visible{outline:2px solid #dce8ff;outline-offset:5px;border-radius:4px}
     .village-actions{display:flex;flex-wrap:wrap;gap:0 12px}
     .exhibition-link{display:inline-flex;align-items:center;gap:16px;text-decoration:none;color:#0e1730;background:var(--phase-snow,#cfe4ff);transition:background .7s ease}
     .exhibition-link:hover{color:#0e1730;background:#fff}
@@ -73,16 +76,17 @@
     <div class="frame">
       <header>
         <div class="brand"><span class="brand-mark" aria-hidden="true">❄</span><span class="brand-name">雪落山村</span></div>
-        <div class="header-right"><span>AN INTERACTIVE EXHIBITION</span><span class="journey-label">一场关于雪的旅行</span><button class="sound" id="sound" aria-pressed="false">开启声音</button></div>
+        <div class="header-right"><span>AN INTERACTIVE EXHIBITION</span><span class="journey-label">一场关于雪的旅行</span><button class="sound" id="sound" aria-pressed="false">开启音乐</button></div>
       </header>
       <div class="sound-status" id="sound-status" role="status"></div>
+      <audio id="village-music" src="../media/bensound-longnight.wav" preload="metadata" loop aria-label="Long Night"></audio>
       <main>
         <div class="intro">
           <div class="eyebrow">A WINTER'S JOURNEY &nbsp; / &nbsp; 01 — 03</div>
           <h1>雪落山村</h1>
           <div class="subtitle">在一场雪里，遇见时光。</div>
           <p class="description" id="description">第一片雪花落下来，山村慢慢安静。循着雪的足迹，走进东北冬日里的一段温柔时光。</p>
-          <div class="hint"><span class="hint-icon" aria-hidden="true">↗</span><span>移动指针，与风雪相遇</span></div>
+          <a class="hint" href="../index.html?view=about"><span class="hint-icon" aria-hidden="true">↗</span><span>了解展览 · 与风雪相遇</span></a>
           <div class="village-actions">
             <a class="open-games exhibition-link" href="../index.html?view=exhibition">体验展览 <span aria-hidden="true">→</span></a>
             <button class="open-games" id="open-games">进入互动展区 <span aria-hidden="true">↗</span></button>
@@ -138,6 +142,8 @@
       const play = document.getElementById('play');
       const soundButton = document.getElementById('sound');
       const soundStatus = document.getElementById('sound-status');
+      const music = document.getElementById('village-music');
+      music.volume = 0.55;
       const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
       let stage = 0, playing = !reduceMotion, changedAt = performance.now(), last = changedAt;
       const { snow, cover, warmth } = stages[0];
@@ -170,34 +176,85 @@
       }
       buttons.forEach((button,i) => button.addEventListener('click', () => { selectStage(i); playing = false; updatePlay(); }));
       play.addEventListener('click', () => { playing = !playing; changedAt = performance.now(); updatePlay(); });
-      soundButton.addEventListener('click', async () => {
-        if (soundEnabled) {
-          soundEnabled = false;
-          soundButton.setAttribute('aria-pressed','false');
-          soundButton.textContent = '开启声音';
-          soundStatus.textContent = '声音已关闭';
-          return;
-        }
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext) {
-          soundStatus.textContent = '当前浏览器不支持声音播放';
-          soundButton.textContent = '声音不可用';
-          return;
-        }
+      music.addEventListener('playing', () => {
+        soundStatus.classList.remove('visible');
+        soundEnabled = true;
+        soundButton.setAttribute('aria-pressed', 'true');
+        soundButton.textContent = '关闭音乐';
+        soundStatus.textContent = '正在播放《Long Night》';
+      });
+      music.addEventListener('pause', () => {
+        if (!soundEnabled) return;
+        soundEnabled = false;
+        soundButton.setAttribute('aria-pressed', 'false');
+        soundButton.textContent = '开启音乐';
+        soundStatus.textContent = '声音已关闭';
+      });
+      async function startMusic(fromGesture) {
+        if (soundButton.disabled) return;
+        soundButton.disabled = true;
+        let snowAudioReady;
         try {
-          audioContext ||= new AudioContext();
-          await audioContext.resume();
-          if (audioContext.state !== 'running') throw new Error('Audio context did not start');
-          soundEnabled = true;
-          soundButton.setAttribute('aria-pressed','true');
-          soundButton.textContent = '关闭声音';
-          soundStatus.textContent = reduceMotion ? '声音已开启；由于减少动态效果设置，人物保持静止' : '声音已开启';
+          const playback = music.play();
+          // 在用户交互时启动雪声，保留独立的背景音乐播放。
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (fromGesture && AudioContext) {
+            try {
+              audioContext ||= new AudioContext();
+              snowAudioReady = audioContext.resume().catch(error => console.warn('环境音无法开启', error));
+            } catch (error) {
+              console.warn('环境音无法开启', error);
+            }
+          }
+          await playback;
+          snowAudioReady?.then(snowStep);
         } catch (error) {
+          music.pause();
+          if (!fromGesture && error.name === 'NotAllowedError') {
+            soundStatus.textContent = '点击页面或「开启音乐」可播放《Long Night》。';
+            return;
+          }
           console.error('无法开启声音', error);
-          soundStatus.textContent = '无法开启声音，请检查浏览器声音设置后重试';
-          soundButton.textContent = '声音开启失败，重试';
+          soundStatus.classList.add('visible');
+          if (error.name !== 'NotAllowedError' && !music.src.startsWith('blob:')) {
+            try {
+              // 部分预览服务器无法响应媒体分段请求，完整读取后交给播放器。
+              const response = await fetch(music.src);
+              if (!response.ok) throw new Error(`HTTP ${response.status}`);
+              const bytes = await response.arrayBuffer();
+              if (new TextDecoder().decode(bytes.slice(0, 4)) !== 'RIFF') {
+                throw new Error('响应不是 WAV 音频');
+              }
+              music.src = URL.createObjectURL(new Blob([bytes], {type:'audio/wav'}));
+              await music.play();
+              snowAudioReady?.then(snowStep);
+            } catch (loadError) {
+              soundStatus.textContent = loadError.name === 'NotAllowedError'
+                ? '配乐已载入，请再点一次「开启音乐」。'
+                : `配乐文件读取失败（${loadError.message}）。`;
+            }
+          } else {
+            soundStatus.textContent = error.name === 'NotAllowedError'
+              ? '浏览器暂时阻止了播放，请再点一次「开启音乐」。'
+              : `配乐播放失败（媒体错误 ${music.error?.code ?? error.name}）。`;
+          }
+        } finally {
+          soundButton.disabled = false;
+        }
+      }
+      function startMusicOnFirstClick(event) {
+        if (!soundButton.contains(event.target)) startMusic(true);
+      }
+      document.addEventListener('click', startMusicOnFirstClick, { once: true });
+      soundButton.addEventListener('click', () => {
+        document.removeEventListener('click', startMusicOnFirstClick);
+        if (soundEnabled) {
+          music.pause();
+        } else {
+          startMusic(true);
         }
       });
+      startMusic(false);
       function snowStep() {
         if (!soundEnabled || !audioContext || audioContext.state !== 'running') return;
         const duration = .19;
@@ -213,7 +270,7 @@
         const gain=audioContext.createGain();
         source.buffer=buffer;
         filter.type='bandpass';filter.frequency.value=1300;filter.Q.value=.55;
-        gain.gain.value=.18*(.55+current.cover*.45);
+        gain.gain.value=.0273*(.55+current.cover*.45);
         source.connect(filter);filter.connect(gain);gain.connect(audioContext.destination);
         source.start();
       }

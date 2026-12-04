@@ -9,7 +9,7 @@ export function createCamera() {
   let generation = 0;
   let frameTime = -1;
   let sampleTime = -Infinity;
-  let positions = [];
+  let people = [];
 
   function stop() {
     generation++;
@@ -18,7 +18,7 @@ export function createCamera() {
     video.srcObject = null;
     detector?.close();
     detector = null;
-    positions = [];
+    people = [];
     sampleTime = -Infinity;
     frameTime = -1;
   }
@@ -53,16 +53,24 @@ export function createCamera() {
     if (stream && stream.getVideoTracks().every((track) => track.readyState === 'ended')) {
       throw new Error('摄像头已断开。');
     }
-    if (detector && video.readyState >= 2 && now - sampleTime >= 100 && video.currentTime !== frameTime) {
+    if (detector && video.readyState >= 2 && now - sampleTime >= 66 && video.currentTime !== frameTime) {
       frameTime = video.currentTime;
       sampleTime = now;
-      positions = detector.detectForVideo(video, now).landmarks.flatMap((pose) => {
+      const visible = (point) => point && point.visibility >= 0.5
+        && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
+      people = detector.detectForVideo(video, now).landmarks.flatMap((pose) => {
         const hips = [pose[23], pose[24]];
-        if (!hips.every((hip) => hip && hip.visibility >= 0.5 && hip.x >= 0 && hip.x <= 1)) return [];
-        return [1 - (hips[0].x + hips[1].x) / 2];
-      }).sort((a, b) => a - b);
+        const shoulders = [pose[11], pose[12]];
+        const center = hips.every(visible) ? hips : shoulders;
+        if (!center.every(visible)) return [];
+        const x = 1 - (center[0].x + center[1].x) / 2;
+        const wrists = [pose[15], pose[16]].map((point) => (
+          visible(point) ? { x: 1 - point.x, y: point.y } : null
+        ));
+        return [{ x, wrists }];
+      }).sort((a, b) => a.x - b.x);
     }
-    return now - sampleTime <= 500 ? positions : [];
+    return now - sampleTime <= 500 ? people : [];
   }
 
   return { start, stop, read };
