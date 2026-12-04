@@ -111,6 +111,7 @@
   #sound:hover{border-color:rgba(233,238,248,.45);}
   #sound svg{width:15px;height:15px;stroke:rgba(233,238,248,.7);fill:none;stroke-width:1.2;}
   #sound.muted svg{stroke:rgba(233,238,248,.28);}
+  #music-status{position:absolute;top:72px;left:50%;transform:translateX(-50%);color:#edf5ff;font-size:13px;text-shadow:0 1px 4px #000;}
 
   /* ── 入口：一颗雪球 ── */
   #entry{
@@ -171,19 +172,57 @@
   body.in-gallery #home{display:block;pointer-events:auto}
   #home:hover{background:#20374d}
   #controls{
-    position:absolute;left:50%;bottom:clamp(16px,5vh,64px);transform:translateX(-50%);
-    width:min(660px,calc(100% - 32px));padding:clamp(13px,2.4vw,24px);
-    background:rgba(12,23,36,.93);border:1px solid #536678;
-    color:#c5d8e8;visibility:hidden;cursor:default;
+    position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);
+    width:min(860px,calc(100% - 28px));padding:16px 22px;
+    display:grid;grid-template-columns:minmax(140px,.88fr) minmax(170px,1.12fr) auto;
+    align-items:center;gap:18px;
+    border:1px solid rgba(173,224,251,.26);border-radius:24px;
+    background:linear-gradient(122deg,rgba(15,34,48,.88),rgba(6,17,29,.91));
+    box-shadow:0 14px 46px #02070c80,inset 0 1px rgba(205,239,255,.10);
+    backdrop-filter:blur(14px);color:#d4e9f5;visibility:hidden;cursor:default;
   }
   body.in-gallery #controls{visibility:visible;pointer-events:auto}
-  #controls header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-  #controls h2{font-size:clamp(18px,3vw,26px);color:#f0f6ff}
-  #controls button{font:inherit;font-size:13px;color:#edf5ff;background:#142537;border:1px solid #71889b;padding:8px 11px;cursor:pointer}
-  #controls p{font-size:13px;margin:10px 0;min-height:1.4em}
-  #controls label,#controls .range-ends{font-size:12px}
-  #controls input{display:block;width:100%;accent-color:#d4e9ff;cursor:ew-resize;touch-action:none}
-  #controls .range-ends{display:flex;justify-content:space-between}
+  .gallery-status h2{
+    display:flex;align-items:center;gap:9px;
+    color:#f1f8ff;font:500 clamp(16px,2vw,20px)/1.25 var(--serif);letter-spacing:.04em;
+  }
+  .gallery-status h2::before{
+    content:"";flex:none;width:6px;height:6px;border:1px solid #a6d7ed;transform:rotate(45deg);
+  }
+  #controls[data-flow="active"] h2::before{background:#adf0ff;box-shadow:0 0 9px #71d9fa}
+  #gallery-info{font-size:12px;line-height:1.45;color:#b8d0e0;margin:5px 0 0}
+  .gallery-distance{min-width:0;padding-inline:16px;border-inline:1px solid #b0dffa30}
+  .gallery-distance label{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:12px}
+  #separation-value{color:#eafaff;font-variant-numeric:tabular-nums;font-size:15px;white-space:nowrap}
+  #separation{display:block;appearance:none;width:100%;height:28px;margin:0;cursor:ew-resize;background:transparent}
+  #separation::-webkit-slider-runnable-track{
+    height:3px;border-radius:4px;background:linear-gradient(90deg,#b9efff 0%,#77b8d4 var(--distance-fill,100%),#7597ad55 var(--distance-fill,100%));
+  }
+  #separation::-moz-range-track{height:3px;border-radius:4px;background:#7597ad55}
+  #separation::-moz-range-progress{height:3px;border-radius:4px;background:#a0d9ee}
+  #separation::-webkit-slider-thumb{
+    appearance:none;width:14px;height:14px;margin-top:-5.5px;border:1px solid #fff;border-radius:50%;
+    background:#caefff;box-shadow:0 0 12px #9ae5ff94;
+  }
+  #separation::-moz-range-thumb{
+    width:12px;height:12px;border:1px solid #fff;border-radius:50%;background:#caefff;box-shadow:0 0 12px #9ae5ff94;
+  }
+  .range-ends{display:flex;justify-content:space-between;font-size:11px;color:#aecad9}
+  .gallery-actions{display:flex;flex-wrap:wrap;gap:6px;max-width:250px}
+  #controls button{
+    font:inherit;font-size:12px;color:#eaf7ff;background:#a2d5f012;border:1px solid #b5dff045;
+    min-height:34px;padding:6px 11px;border-radius:20px;cursor:pointer;
+  }
+  #controls button:hover,#controls button[aria-pressed="true"],#controls button[data-active="true"]{
+    background:#b7ecff2e;border-color:#b7ecff9c;
+  }
+  #controls :focus-visible{outline:2px solid #c7f4ff;outline-offset:3px}
+  @media (max-width:660px){
+    #controls{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px;padding:13px 15px;border-radius:18px}
+    .gallery-distance{border-right:0;padding:0 0 0 11px}
+    .gallery-actions{grid-column:1/-1;max-width:none;border-top:1px solid #b0dffa30;padding-top:9px}
+    #controls button{min-height:40px}
+  }
   body.in-gallery :is(#temp,#hint,#readout){display:none}
 
   /* 转场黑幕：推近雪球之后盖住，再进村 */
@@ -294,7 +333,7 @@
 
   /* ── 演示看完之后：进入实景影像 ── */
   #finaleBtn{
-    display:none;margin-left:8px;
+    display:none;
     color:#0b1220 !important;background:linear-gradient(180deg,#e9f1ff,#bfd2ee) !important;
     border-color:rgba(233,238,248,.7) !important;font-weight:600;
     animation:finaleIn .7s ease both;
@@ -339,9 +378,10 @@
 
   <button id="home" type="button">返回首页</button>
 
-  <button id="sound" aria-label="声音">
+  <button id="sound" type="button" aria-label="声音 · Long Night" title="声音 · Long Night">
     <svg viewBox="0 0 24 24"><path d="M4 9v6h3l4 4V5L7 9H4z"/><path class="wave" d="M15 8.5a5 5 0 0 1 0 7"/><path class="wave2" d="M17.5 6a8.5 8.5 0 0 1 0 12"/></svg>
   </button>
+  <div id="music-status" role="status"></div>
 
   <div id="readout">
     <div><span class="dot"></span><b id="st">等待第二位</b></div>
@@ -355,18 +395,20 @@
   </div>
 
   <section id="controls" aria-label="双人互动控制">
-    <header>
+    <div class="gallery-status">
       <h2 id="gallery-state">等待靠近</h2>
-      <div>
-        <button id="demo" type="button">播放完整演示</button>
-        <button id="camera" type="button" aria-pressed="false">开启摄像头</button>
-        <button id="finaleBtn" type="button">进入实景效果 →</button>
-      </div>
-    </header>
-    <p id="gallery-info" role="status"></p>
-    <label for="separation">两人距离 <output id="separation-value" for="separation"></output></label>
-    <input id="separation" type="range" min="0.8" max="4.4" step="0.01" value="4.4">
-    <div class="range-ends"><span>靠近</span><span>分开</span></div>
+      <p id="gallery-info" role="status"></p>
+    </div>
+    <div class="gallery-distance">
+      <label for="separation">两人距离 <output id="separation-value" for="separation"></output></label>
+      <input id="separation" type="range" min="0.8" max="4.4" step="0.01" value="4.4">
+      <div class="range-ends" aria-hidden="true"><span>靠近</span><span>分开</span></div>
+    </div>
+    <div class="gallery-actions">
+      <button id="demo" type="button">播放完整演示</button>
+      <button id="camera" type="button" aria-pressed="false">开启摄像头</button>
+      <button id="finaleBtn" type="button">进入实景效果 →</button>
+    </div>
   </section>
 
   <div id="hint">两个人各用一根手指按住屏幕 —— 走到三米以内</div>
@@ -404,9 +446,9 @@
   var skip = document.getElementById('introSkip');
   if (!wrap || !v) return;
 
-  /* 从雪村的「体验展览」进来（?view=exhibition）或调试（?clean=1）：不放开场影像 */
-  var q = location.search;
-  if (q.indexOf('view=exhibition') >= 0 || q.indexOf('clean=1') >= 0) {
+  /* 直达展厅、简介或调试画面时跳过开场影像。 */
+  var q = new URLSearchParams(location.search);
+  if (['exhibition', 'about'].includes(q.get('view')) || q.get('clean') === '1') {
     try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
     if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
     return;
@@ -568,7 +610,16 @@
   g.closePath(); g.lineWidth = 3.5; g.stroke();
 
   function open() { box.classList.add('on'); box.setAttribute('aria-hidden', 'false'); }
-  function shut() { box.classList.remove('on'); box.setAttribute('aria-hidden', 'true'); }
+  var directAbout = new URLSearchParams(location.search).get('view') === 'about';
+  function shut() {
+    if (directAbout) {
+      location.assign('./village/index.html');
+      return;
+    }
+    box.classList.remove('on');
+    box.setAttribute('aria-hidden', 'true');
+  }
+  if (directAbout) open();
 
   var btns = document.querySelectorAll('.about-btn');
   for (var bi = 0; bi < btns.length; bi++) btns[bi].addEventListener('click', function (e) {
