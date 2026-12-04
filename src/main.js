@@ -894,11 +894,11 @@ function bodyMaterial() {
         float w2 = fract(position.y * 0.62 - t * 0.31 + aSeed * 0.18 + 0.42);
         float glow = 0.75 * pow(w1, 10.0) + 0.55 * pow(w2, 16.0);
 
-        float sz = (0.016 + 0.013 * aSeed) * (1.0 + glow * 0.7) * uPxScale / max(0.4, -mv.z);
+        float sz = (0.021 + 0.016 * aSeed) * (1.0 + glow * 0.7) * uPxScale / max(0.4, -mv.z);
         gl_PointSize = clamp(sz, 1.0, 24.0);
 
         float breath = 0.86 + 0.14 * sin(t * 0.9 + position.y * 2.2);
-        vA = breath * (0.62 + 0.55 * glow) * (0.34 + 0.80 * aRim) * (0.55 + 0.45 * aSeed);
+        vA = breath * (0.88 + 0.50 * glow) * (0.34 + 0.80 * aRim) * (0.55 + 0.45 * aSeed);
         vR = aRim;
         vS = aSeed;
       }
@@ -915,7 +915,7 @@ function bodyMaterial() {
         if (a < 0.004) discard;
         vec3 c = mix(uSnow, vec3(1.0), 0.30 + 0.50 * vR);
         c = mix(c, uGlow, uTemp * 0.22);
-        gl_FragColor = vec4(c, a * vA * 1.25 * uOp);
+        gl_FragColor = vec4(c, a * vA * 1.35 * uOp);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
