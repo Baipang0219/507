@@ -801,7 +801,7 @@ function makeFigure() {
     uniforms: { uTime: U.uTime, uTemp: U.uTemp, uSnow: U.uSnow, uPxScale: U.uPxScale },
     vertexShader: `
       attribute float aSeed;
-      uniform float uTime, uPxScale, uTemp;
+      uniform float uTime, uPxScale, uTemp, uWalk, uWalkAmt;
       varying float vA;
       void main(){
         vec3 p = position;
@@ -855,19 +855,35 @@ function bodyMaterial() {
       uTime: U.uTime, uTemp: U.uTemp, uPxScale: U.uPxScale,
       uSnow: U.uSnow, uGlow: U.uGlow,
       uOp: { value: 0.85 },
+      uWalk: { value: 0.0 }, uWalkAmt: { value: 0.0 },
     },
     vertexShader: `
       attribute float aSeed, aRim;
-      uniform float uTime, uPxScale, uTemp;
+      uniform float uTime, uPxScale, uTemp, uWalk, uWalkAmt;
       varying float vA, vR, vS;
       void main(){
         vec3 p = position;
         float t = uTime;
 
-        /* 每一粒都在极轻地飘，形状不会散，但不会僵 */
-        p.x += sin(t * 0.55 + aSeed * 33.0) * 0.012 * (0.3 + aRim);
-        p.y += sin(t * 0.42 + aSeed * 21.0) * 0.010;
-        p.z += cos(t * 0.5 + aSeed * 27.0) * 0.010;
+        /* 呼吸：走路时几乎停掉，不然会显得在飘 */
+        float idle = 1.0 - uWalkAmt * 0.85;
+        p.x += sin(t * 0.55 + aSeed * 33.0) * 0.012 * (0.3 + aRim) * idle;
+        p.y += sin(t * 0.42 + aSeed * 21.0) * 0.010 * idle;
+        p.z += cos(t * 0.5 + aSeed * 27.0) * 0.010 * idle;
+
+        /* 走路：左右腿反相摆动，抬脚有起伏，手臂反向甩 */
+        float ph = uWalk;
+        float sd = position.x > 0.0 ? 0.0 : 3.14159265;   /* 左右脚差半拍 */
+        float swing = sin(ph + sd);
+        float lift  = max(0.0, sin(ph + sd));
+        float legMask = 1.0 - smoothstep(0.32, 0.60, position.y);
+        float armMask = smoothstep(0.46, 0.60, position.y) * (1.0 - smoothstep(0.78, 0.88, position.y));
+
+        p.x += swing * 0.052 * legMask * uWalkAmt;
+        p.y += lift  * 0.032 * legMask * uWalkAmt;
+        p.x += -swing * 0.028 * armMask * uWalkAmt;
+        p.y += abs(sin(ph)) * 0.017 * uWalkAmt;          /* 每一步身体往上顶一下 */
+        p.x += sin(ph) * 0.009 * uWalkAmt;               /* 重心左右移 */
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -1223,6 +1239,17 @@ function updateFigures(dt, time) {
     const br = 0.88 + 0.12 * Math.sin(time * 0.5 + s * 2.3);
     f.mat.uniforms.uOp.value = lerp(f.mat.uniforms.uOp.value, sp * br, 1 - Math.exp(-2.2 * dt));
     f.group.rotation.y = Math.atan2(-f.group.position.x, -f.group.position.z) * 0.22;
+
+    /* 用真实位移算步频：走得快，腿摆得快；停下就不摆 */
+    if (f.lastPos === undefined) f.lastPos = f.group.position.clone();
+    const moved = f.group.position.distanceTo(f.lastPos);
+    const speed = moved / Math.max(dt, 1e-3);
+    f.lastPos.copy(f.group.position);
+
+    const amt = clamp(speed / 0.45, 0, 1);                  /* 0 = 站着，1 = 正常步速 */
+    f.walk = (f.walk || 0) + moved * 9.0;                   /* 步频跟走过的距离挂钩 */
+    f.mat.uniforms.uWalk.value = f.walk;
+    f.mat.uniforms.uWalkAmt.value = lerp(f.mat.uniforms.uWalkAmt.value, amt, 1 - Math.exp(-7 * dt));
   }
 
   return FIG[0].group.position.distanceTo(FIG[1].group.position);
