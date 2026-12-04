@@ -490,7 +490,6 @@ function glowTexture() {
 const GLOW_TEX = glowTexture();
 
 const snowTree = makeSnowTree(scene);
-if (snowTree.tree) { snowTree.tree.scale.setScalar(0.78); }   /* 装置收小一圈，给人让出位置 */
 let motorRunning = false;
 const devLight = new THREE.PointLight(0xffb27a, 0, 9.0, 2.0);
 devLight.position.set(0, 1.35, 0);
@@ -1199,7 +1198,7 @@ function updateFigures(dt, time) {
     if (inputMode === 'demo') {
       const elapsed = time - demoStarted;
       const closeness = Math.min(smooth(clamp(elapsed / 7, 0, 1)), smooth(clamp((20 - elapsed) / 6, 0, 1)));
-      distance = lerp(4.4, 1.95, closeness);
+      distance = lerp(4.4, 0.8, closeness);
       /* 演示期间强制走起来：不依赖位移采样，保证一定看得到步态 */
       const walkingNow = elapsed < 19.5 ? clamp(closeness * 3.0, 0, 1) : 0;
       FIG.forEach((f) => { f.forceWalk = walkingNow; });
