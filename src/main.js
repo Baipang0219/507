@@ -1451,7 +1451,8 @@ class Sound {
     this.finale.addEventListener('pause', () => this.syncMusic());
   }
   async syncMusic() {
-    if (!this.on || !this.finale.paused) {
+    /* 只有实景影像自己出声时才让位；它现在是静音的，BGM 就一路放着 */
+    if (!this.on || (!this.finale.paused && !this.finale.muted)) {
       this.music.pause();
       this.status.textContent = '';
       return;
@@ -1595,6 +1596,28 @@ if (EXHIBITION && !CLEAN) {
     el.sound.classList.remove('muted');
   }, { once: true, capture: true });
 }
+
+/* 进馆就想直接出声：先尝试立刻启动；被浏览器拦了，就在任何动作出现时马上补上，
+   不让观众必须去点那个喇叭图标 */
+function tryExhibitionSound() {
+  if (!entered) return;
+  try {
+    sound.enable(true);
+    if (sound.ctx && sound.ctx.state === 'suspended') sound.ctx.resume();
+    if (sound.finale && sound.finale.paused && sound.music && sound.music.paused) {
+      const pr = sound.music.play();
+      if (pr && pr.catch) pr.catch(() => {});
+    }
+    const running = !sound.ctx || sound.ctx.state === 'running';
+    el.sound.classList.toggle('muted', !running);
+  } catch (error) { /* 静默：拦了就等下一次动作 */ }
+}
+tryExhibitionSound();
+setTimeout(tryExhibitionSound, 300);
+setTimeout(tryExhibitionSound, 1500);
+['pointerdown', 'pointermove', 'touchstart', 'keydown', 'wheel', 'scroll', 'focus', 'visibilitychange'].forEach((ev) => {
+  window.addEventListener(ev, tryExhibitionSound, { passive: true, capture: true });
+});
 
 let lastUI = 0;
 function updateHUD(temp, dist, nPtr) {
@@ -2161,4 +2184,5 @@ if (goLink) {
 
 renderer.setAnimationLoop(tick);
 
-window.__snowline = { scene, camera, renderer, pin: (v) => { LOCK_T = v; }, FIG, U, dbg: DBG };
+window.__snowline = {
+  sound, scene, camera, renderer, pin: (v) => { LOCK_T = v; }, FIG, U, dbg: DBG };

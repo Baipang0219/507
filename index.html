@@ -345,7 +345,7 @@
     position:fixed;inset:0;z-index:80;display:none;background:#04070e;
   }
   #finale.on{display:block;}
-  #finale video{width:100%;height:100%;object-fit:contain;display:block;background:#04070e;}
+  #finale video{width:100%;height:100%;object-fit:cover;object-position:center;display:block;background:#04070e;}
   #finale .bar{
     position:absolute;right:26px;bottom:22px;display:flex;gap:10px;
     font-family:var(--mono);font-size:9px;letter-spacing:.2em;
@@ -448,9 +448,14 @@
 
   /* 直达展厅、简介或调试画面时跳过开场影像。 */
   var q = new URLSearchParams(location.search);
-  if (['exhibition', 'about'].includes(q.get('view')) || q.get('clean') === '1') {
+  if (['exhibition', 'about'].includes(q.get('view')) || q.get('clean') === '1' || q.get('skipIntro') === '1') {
     try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
     if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+    /* 从实景影像回来时带的是 skipIntro=1：把地址栏擦干净，
+       这样下次手动刷新还能正常看到开场影像 */
+    if (q.get('skipIntro') === '1') {
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    }
     return;
   }
 
@@ -657,11 +662,16 @@
     box.classList.add('on');
     box.setAttribute('aria-hidden', 'false');
     v.currentTime = 0;
+    /* 实景画面不自己出声，声音沿用网页那边的 BGM（同一条音轨，不出戏） */
+    v.muted = true;
+    var snd2 = window.__snowline && window.__snowline.sound;
+    if (snd2) { try { snd2.enable(true); } catch (e) {} }
+    if (snd) snd.textContent = '关 闭 声 音 / MUTE';
     var p = v.play();
     if (p && p.catch) p.catch(function () {
-      v.muted = true;                       /* 被拦了就先无声放 */
-      v.play().catch(function () {});
+      v.muted = true;                       /* 真被拦了才退回无声 */
       if (snd) snd.textContent = '开 启 声 音 / SOUND';
+      v.play().catch(function () {});
     });
   }
   function shut() {
@@ -673,10 +683,21 @@
   btn.addEventListener('click', open);
   if (close) close.addEventListener('click', shut);
   if (snd) snd.addEventListener('click', function () {
-    v.muted = !v.muted;
-    snd.textContent = v.muted ? '开 启 声 音 / SOUND' : '关 闭 声 音 / MUTE';
+    var snd2 = window.__snowline && window.__snowline.sound;
+    if (!snd2) return;
+    var next = !snd2.on;
+    snd2.enable(next);
+    snd.textContent = next ? '关 闭 声 音 / MUTE' : '开 启 声 音 / SOUND';
   });
-  v.addEventListener('ended', shut);
+  var leaving = false;
+  v.addEventListener('ended', function () {
+    if (leaving) return;
+    leaving = true;
+    /* 最后一帧停 2 秒，然后直接换页——播放层一直盖着，中间不会闪出展厅 */
+    setTimeout(function () {
+      location.replace('./index.html?skipIntro=1');
+    }, 2000);
+  });
   addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
 })();
 </script>
