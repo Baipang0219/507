@@ -85,12 +85,12 @@ export function makeSnowTree(scene) {
   scene.add(tree);
 
   const face = new THREE.MeshStandardMaterial({
-    color: 0xcfe5f8, metalness: 0.12, roughness: 0.28, emissive: 0x496b8c,
-    transparent: true, depthWrite: false,
+    color: 0xcfe5f8, metalness: 0.12, roughness: 0.28, emissive: 0x33506b,
+    transparent: true, opacity: 0.62, depthWrite: false,
   });
   const edge = new THREE.MeshStandardMaterial({
-    color: 0xf0f8ff, metalness: 0.18, roughness: 0.22, emissive: 0x7399ba,
-    transparent: true, depthWrite: false,
+    color: 0xf0f8ff, metalness: 0.18, roughness: 0.22, emissive: 0x4a6a86,
+    transparent: true, opacity: 0.78, depthWrite: false,
   });
   const engraving = new THREE.LineBasicMaterial({
     color: 0xf4fbff, transparent: true, depthWrite: false, toneMapped: false,
@@ -232,5 +232,5 @@ export function makeSnowTree(scene) {
     return running;
   }
 
-  return { update };
+  return { update, tree };
 }

@@ -490,6 +490,7 @@ function glowTexture() {
 const GLOW_TEX = glowTexture();
 
 const snowTree = makeSnowTree(scene);
+if (snowTree.tree) { snowTree.tree.scale.setScalar(0.78); }   /* 装置收小一圈，给人让出位置 */
 let motorRunning = false;
 const devLight = new THREE.PointLight(0xffb27a, 0, 9.0, 2.0);
 devLight.position.set(0, 1.35, 0);
@@ -891,13 +892,13 @@ function bodyMaterial() {
         /* 流光：两道窄光带沿着身体往上流，其余部分只留极淡的尘 */
         float w1 = fract(position.y * 0.95 - t * 0.55 + aSeed * 0.10);
         float w2 = fract(position.y * 0.62 - t * 0.31 + aSeed * 0.18 + 0.42);
-        float glow = 1.30 * pow(w1, 12.0) + 0.90 * pow(w2, 18.0);
+        float glow = 0.75 * pow(w1, 10.0) + 0.55 * pow(w2, 16.0);
 
-        float sz = (0.0075 + 0.0075 * aSeed) * (1.0 + glow * 1.6) * uPxScale / max(0.4, -mv.z);
+        float sz = (0.016 + 0.013 * aSeed) * (1.0 + glow * 0.7) * uPxScale / max(0.4, -mv.z);
         gl_PointSize = clamp(sz, 1.0, 24.0);
 
         float breath = 0.86 + 0.14 * sin(t * 0.9 + position.y * 2.2);
-        vA = breath * (0.40 + glow) * (0.45 + 0.55 * aRim) * (0.55 + 0.45 * aSeed);
+        vA = breath * (0.62 + 0.55 * glow) * (0.34 + 0.80 * aRim) * (0.55 + 0.45 * aSeed);
         vR = aRim;
         vS = aSeed;
       }
@@ -909,13 +910,12 @@ function bodyMaterial() {
       varying float vA, vR, vS;
       void main(){
         vec2 q = gl_PointCoord - 0.5;
-        q.x *= 1.7;                       /* 横向压窄 → 竖着的短光条，像流下来的一道 */
         float a = smoothstep(0.5, 0.0, length(q));
         a *= a;
         if (a < 0.004) discard;
         vec3 c = mix(uSnow, vec3(1.0), 0.30 + 0.50 * vR);
         c = mix(c, uGlow, uTemp * 0.22);
-        gl_FragColor = vec4(c, a * vA * 1.15 * uOp);
+        gl_FragColor = vec4(c, a * vA * 1.25 * uOp);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -1143,7 +1143,7 @@ let modeStart = 0;
 function updateGait(dt, time) {
   for (let s = 0; s < 2; s++) {
     const f = FIG[s];
-    if (f.heading === undefined) f.heading = Math.atan2(-f.group.position.x, -f.group.position.z);
+    if (f.heading === undefined) f.heading = Math.atan2(camera.position.x - f.group.position.x, camera.position.z - f.group.position.z);
     const sp = f.has ? 1 : 0.86;
     const br = 0.88 + 0.12 * Math.sin(time * 0.5 + s * 2.3);
     f.mat.uniforms.uOp.value = lerp(f.mat.uniforms.uOp.value, sp * br, 1 - Math.exp(-2.2 * dt));
@@ -1157,7 +1157,8 @@ function updateGait(dt, time) {
     f.lastPos.copy(f.group.position);
 
     /* 只朝行进方向偏一点（0.36 弧度），转太多侧影会变成一条线 */
-    const faceCam = Math.atan2(-f.group.position.x, -f.group.position.z);
+    /* 面向相机（不是面向原点）——之前朝向中心，剪影被看成一条竖线 */
+    const faceCam = Math.atan2(camera.position.x - f.group.position.x, camera.position.z - f.group.position.z);
     const dirSign = Math.abs(dxm) > 1e-5 ? Math.sign(dxm) : 0;
     const want = faceCam + dirSign * 0.36 * (f.turn || 0);
     let dh = want - f.heading;
@@ -1198,7 +1199,7 @@ function updateFigures(dt, time) {
     if (inputMode === 'demo') {
       const elapsed = time - demoStarted;
       const closeness = Math.min(smooth(clamp(elapsed / 7, 0, 1)), smooth(clamp((20 - elapsed) / 6, 0, 1)));
-      distance = lerp(4.4, 0.8, closeness);
+      distance = lerp(4.4, 1.95, closeness);
       /* 演示期间强制走起来：不依赖位移采样，保证一定看得到步态 */
       const walkingNow = elapsed < 19.5 ? clamp(closeness * 3.0, 0, 1) : 0;
       FIG.forEach((f) => { f.forceWalk = walkingNow; });
