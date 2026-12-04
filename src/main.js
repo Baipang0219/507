@@ -1140,6 +1140,40 @@ let spin = 0;
 const DBG = { puff: null };
 let modeStart = 0;
 
+function updateGait(dt, time) {
+  for (let s = 0; s < 2; s++) {
+    const f = FIG[s];
+    if (f.heading === undefined) f.heading = Math.atan2(-f.group.position.x, -f.group.position.z);
+    const sp = f.has ? 1 : 0.86;
+    const br = 0.88 + 0.12 * Math.sin(time * 0.5 + s * 2.3);
+    f.mat.uniforms.uOp.value = lerp(f.mat.uniforms.uOp.value, sp * br, 1 - Math.exp(-2.2 * dt));
+
+    /* 用真实位移算步频：走得快，腿摆得快；停下就不摆 */
+    if (f.lastPos === undefined) f.lastPos = f.group.position.clone();
+    const dxm = f.group.position.x - f.lastPos.x;
+    const dzm = f.group.position.z - f.lastPos.z;
+    const moved = Math.hypot(dxm, dzm);
+    const speed = moved / Math.max(dt, 1e-3);
+    f.lastPos.copy(f.group.position);
+
+    /* 只朝行进方向偏一点（0.36 弧度），转太多侧影会变成一条线 */
+    const faceCam = Math.atan2(-f.group.position.x, -f.group.position.z);
+    const dirSign = Math.abs(dxm) > 1e-5 ? Math.sign(dxm) : 0;
+    const want = faceCam + dirSign * 0.36 * (f.turn || 0);
+    let dh = want - f.heading;
+    while (dh > Math.PI) dh -= Math.PI * 2;
+    while (dh < -Math.PI) dh += Math.PI * 2;
+    f.heading += dh * (1 - Math.exp(-5 * dt));
+    f.group.rotation.y = f.heading;
+
+    const amt = Math.max(clamp(speed / 0.45, 0, 1), f.forceWalk || 0);   /* 0 = 站着，1 = 正常步速 */
+    f.walk = (f.walk || 0) + moved * 6.2 + (f.forceWalk ? dt * 6.0 : 0);
+    f.mat.uniforms.uWalk.value = f.walk;
+    f.mat.uniforms.uWalkAmt.value = lerp(f.mat.uniforms.uWalkAmt.value, amt, 1 - Math.exp(-7 * dt));
+  }
+
+}
+
 function updateFigures(dt, time) {
   FIG.forEach((figure) => { figure.group.visible = true; });
   if (LOCK_T === null && inputMode !== 'touch') {
@@ -1165,6 +1199,9 @@ function updateFigures(dt, time) {
       const elapsed = time - demoStarted;
       const closeness = Math.min(smooth(clamp(elapsed / 7, 0, 1)), smooth(clamp((20 - elapsed) / 6, 0, 1)));
       distance = lerp(4.4, 0.8, closeness);
+      /* 演示期间强制走起来：不依赖位移采样，保证一定看得到步态 */
+      const walkingNow = elapsed < 19.5 ? clamp(closeness * 3.0, 0, 1) : 0;
+      FIG.forEach((f) => { f.forceWalk = walkingNow; });
       if (elapsed >= 20) {
         slider.value = '4.4';
         selectInput('manual');
@@ -1231,44 +1268,6 @@ function updateFigures(dt, time) {
     FIG[1].pos.lerp(B, 1 - Math.exp(-1.5 * dt));
     FIG[0].group.position.copy(FIG[0].pos);
     FIG[1].group.position.copy(FIG[1].pos);
-  }
-
-  for (let s = 0; s < 2; s++) {
-    const f = FIG[s];
-    if (f.heading === undefined) f.heading = Math.atan2(-f.group.position.x, -f.group.position.z);
-    const sp = f.has ? 1 : 0.86;
-    const br = 0.88 + 0.12 * Math.sin(time * 0.5 + s * 2.3);
-    f.mat.uniforms.uOp.value = lerp(f.mat.uniforms.uOp.value, sp * br, 1 - Math.exp(-2.2 * dt));
-
-    /* 用真实位移算步频：走得快，腿摆得快；停下就不摆 */
-    if (f.lastPos === undefined) f.lastPos = f.group.position.clone();
-    const dxm = f.group.position.x - f.lastPos.x;
-    const dzm = f.group.position.z - f.lastPos.z;
-    const moved = Math.hypot(dxm, dzm);
-    const speed = moved / Math.max(dt, 1e-3);
-    f.lastPos.copy(f.group.position);
-
-    /* 朝行进方向转身：不然会"面朝观众横着飘过去" */
-    if (moved > 1e-4) {
-      const want = Math.atan2(dxm, dzm);
-      let d = want - f.heading;
-      while (d > Math.PI) d -= Math.PI * 2;
-      while (d < -Math.PI) d += Math.PI * 2;
-      f.heading += d * (1 - Math.exp(-6 * dt));
-      f.turn = lerp(f.turn ?? 0, clamp(speed / 0.35, 0, 1), 1 - Math.exp(-4 * dt));
-    }
-    /* 站住时转回面向观众 */
-    const faceCam = Math.atan2(-f.group.position.x, -f.group.position.z);
-    let dh = faceCam - f.heading;
-    while (dh > Math.PI) dh -= Math.PI * 2;
-    while (dh < -Math.PI) dh += Math.PI * 2;
-    f.heading += dh * (1 - Math.exp(-1.6 * dt)) * (1 - (f.turn || 0));
-    f.group.rotation.y = f.heading;
-
-    const amt = clamp(speed / 0.45, 0, 1);                  /* 0 = 站着，1 = 正常步速 */
-    f.walk = (f.walk || 0) + moved * 6.2;                   /* 步频跟走过的距离挂钩 */
-    f.mat.uniforms.uWalk.value = f.walk;
-    f.mat.uniforms.uWalkAmt.value = lerp(f.mat.uniforms.uWalkAmt.value, amt, 1 - Math.exp(-7 * dt));
   }
 
   return FIG[0].group.position.distanceTo(FIG[1].group.position);
@@ -1822,6 +1821,7 @@ function tick() {
   U.uTime.value = time;
 
   const d = updateFigures(dt, time);
+  updateGait(dt, time);
   let target;
   if (LOCK_T !== null) target = LOCK_T;
   else target = smooth(clamp((3.2 - d) / 2.4, 0, 1));
