@@ -310,7 +310,7 @@ const FLOOR_FRAG = SURF_COMMON + `
     /* 那条正在合拢的裂缝 */
     col *= 1.0 - pow(seamLine(vWorld, 0.34), 2.0) * 0.72 * smoothstep(0.0, 0.5, uSeam) * (1.0 - uTemp * 0.6);
 
-    col *= mix(0.40, 0.78, uTemp);     /* 冷场压回黑暗；暖场放回来，地上才有暖光 */
+    col *= mix(0.12, 0.70, uTemp);     /* 冷场压回黑暗；暖场放回来，地上才有暖光 */
     gl_FragColor = vec4(fogIt(col, vWorld), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -432,7 +432,7 @@ for (let i = 0; i < TREE_N; i++) {
     depthWrite: false,
     alphaTest: 0.08,                     /* 把几乎透明的碎边直接丢掉，免得整块方块露出来 */
     color: near ? 0x18273f : 0x3e5680,   /* 近的深，远的被雾染成蓝灰 */
-    opacity: near ? 0.92 : 0.72,
+    opacity: near ? 0.14 : 0.10,
   });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   m.position.set(Math.sin(a) * r, h * 0.5 - 0.02, Math.cos(a) * r);
@@ -586,7 +586,7 @@ scene.add(hazeBand);
 
 /* -------------------------------------------------------------- 5 雪 */
 /* 两半边的雪分别跟随 A、B，中间的雪线随距离合拢。 */
-const SNOW_N = 13000;
+const SNOW_N = 12000;
 const snowGeo = new THREE.BufferGeometry();
 {
   const pos = new Float32Array(SNOW_N * 3);
@@ -617,7 +617,7 @@ const snowMat = new THREE.ShaderMaterial({
     attribute float aSeed, aSide;
     uniform float uTime, uTemp, uDPR, uPxScale, uSeam;
     uniform vec2 uMid, uAxis, uPos0, uPos1, uVel0, uVel1;
-    varying float vA, vS, vSide, vSz;
+    varying float vA, vS, vSide, vSz, vRot;
 
     void main(){
       vec3 p = position;
@@ -669,8 +669,9 @@ const snowMat = new THREE.ShaderMaterial({
       gl_Position = projectionMatrix * mv;
 
       float z = max(0.35, -mv.z);
-      gl_PointSize = clamp((0.0095 + 0.019 * s) * uPxScale / z, 1.0, 26.0 * uDPR);
+      gl_PointSize = clamp((0.017 + 0.031 * s) * uPxScale / z, 1.0, 42.0 * uDPR);
       vSz = gl_PointSize;
+      vRot = s * 6.2831853;
 
       vA = gap * smoothstep(16.0, 2.0, -mv.z) * (0.45 + 0.55 * s);
       vS = s;
@@ -681,30 +682,31 @@ const snowMat = new THREE.ShaderMaterial({
     precision highp float;
     uniform vec3 uSnow, uSnowB, uGlow;
     uniform float uTemp;
-    varying float vA, vS, vSide, vSz;
+    varying float vA, vS, vSide, vSz, vRot;
     void main(){
       vec2 q = gl_PointCoord - 0.5;
+      q = mat2(cos(vRot), -sin(vRot), sin(vRot), cos(vRot)) * q;   /* 每片随机角度 */
       float r = length(q) * 2.0;            /* 0 = 中心，1 = 边缘 */
       if (r > 1.0) discard;
 
       /* 六重枝晶：cos(3θ) 的尖峰正好给出六条主臂 */
       float ang  = atan(q.y, q.x);
-      float arms = pow(max(0.0, cos(ang * 3.0)), 16.0);
-      float star = arms * smoothstep(1.0, 0.06, r);
-      float core = smoothstep(0.60, 0.0, r);
-      float halo = smoothstep(1.0, 0.0, r) * 0.5;
+      float arms = pow(max(0.0, cos(ang * 3.0)), 22.0);            /* 指数越大臂越细 */
+      float star = arms * smoothstep(1.0, 0.10, r);
+      float core = smoothstep(0.30, 0.0, r);                       /* 中心那个小核 */
+      float halo = smoothstep(1.0, 0.0, r) * 0.42;                 /* 外面一圈晕，像投影的溢光 */
 
       /* 远处的点太小，画枝晶只会闪；近处才显成花 */
-      float a = mix(smoothstep(0.55, 0.05, r), max(star, core * 0.8) + halo,
-                    smoothstep(5.0, 14.0, vSz));
+      float a = mix(smoothstep(0.55, 0.05, r), max(star, core) + halo,
+                    smoothstep(4.0, 11.0, vSz));
       if (a < 0.004) discard;
 
       vec3 c = vSide < 0.5 ? uSnow : uSnowB;
-      c = mix(c, uGlow, uTemp * 0.30);
-      c = mix(c, vec3(0.30, 0.78, 1.0), 0.46 * (1.0 - uTemp * 0.72));  /* 冷场压成青蓝，暖场放回暖白 */
+      c = mix(c, uGlow, uTemp * 0.25);
+      c = mix(c, vec3(0.05, 0.52, 1.0), 0.90 * (1.0 - uTemp * 0.88));  /* 冷场是很纯的青蓝，暖场才回暖 */
 
       float birth = smoothstep(0.0, 0.30, uTemp);   /* 开场不下雪，人走近了才落 */
-      gl_FragColor = vec4(c * (0.55 + 0.5 * vS), a * vA * 0.50 * birth);
+      gl_FragColor = vec4(c * (0.55 + 0.45 * vS), a * vA * 0.52 * birth);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }
