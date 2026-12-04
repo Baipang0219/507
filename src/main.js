@@ -1977,7 +1977,7 @@ coverScene.add(new THREE.HemisphereLight(0x9dc0ff, 0x0b1220, 1.1));
   coverScene.add(d2);
 }
 
-const mode = (CLEAN || LOCK_T !== null || EXHIBITION) ? 'scene' : 'cover';
+let mode = (CLEAN || LOCK_T !== null || EXHIBITION) ? 'scene' : 'cover';
 let coverTime = 0;
 
 /* ---- 雪球 → 雪村：推进玻璃球，落黑，再进村 ---- */
@@ -2185,4 +2185,19 @@ if (goLink) {
 renderer.setAnimationLoop(tick);
 
 window.__snowline = {
-  sound, scene, camera, renderer, pin: (v) => { LOCK_T = v; }, FIG, U, dbg: DBG };
+  sound, scene, camera, renderer, pin: (v) => { LOCK_T = v; }, FIG, U, dbg: DBG,
+  /* 从实景影像回来：不刷新页面，直接把画面切回玻璃球，
+     这样 BGM 一直是同一条音轨、不会断 */
+  backToCover() {
+    mode = 'cover';
+    coverTime = 0;
+    warping = false;
+    warped = false;
+    warpT = 0;
+    entered = false;
+    el.entry.classList.remove('gone');
+    document.body.classList.remove('entered', 'in-gallery');
+    if (el.veil) el.veil.classList.remove('on');
+    if (el.hud) el.hud.style.removeProperty('display');
+  },
+};
