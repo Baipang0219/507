@@ -56,7 +56,7 @@ const DPR = Math.min(window.devicePixelRatio || 1, 1.75);
 renderer.setPixelRatio(DPR);
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 if ('transmissionResolutionScale' in renderer) renderer.transmissionResolutionScale = 0.5;
 
@@ -310,6 +310,7 @@ const FLOOR_FRAG = SURF_COMMON + `
     /* 那条正在合拢的裂缝 */
     col *= 1.0 - pow(seamLine(vWorld, 0.34), 2.0) * 0.72 * smoothstep(0.0, 0.5, uSeam) * (1.0 - uTemp * 0.6);
 
+    col *= mix(0.40, 0.78, uTemp);     /* 冷场压回黑暗；暖场放回来，地上才有暖光 */
     gl_FragColor = vec4(fogIt(col, vWorld), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -616,7 +617,7 @@ const snowMat = new THREE.ShaderMaterial({
     attribute float aSeed, aSide;
     uniform float uTime, uTemp, uDPR, uPxScale, uSeam;
     uniform vec2 uMid, uAxis, uPos0, uPos1, uVel0, uVel1;
-    varying float vA, vS, vSide;
+    varying float vA, vS, vSide, vSz;
 
     void main(){
       vec3 p = position;
@@ -668,7 +669,8 @@ const snowMat = new THREE.ShaderMaterial({
       gl_Position = projectionMatrix * mv;
 
       float z = max(0.35, -mv.z);
-      gl_PointSize = clamp((0.011 + 0.014 * s) * uPxScale / z, 1.0, 30.0 * uDPR);
+      gl_PointSize = clamp((0.0095 + 0.019 * s) * uPxScale / z, 1.0, 26.0 * uDPR);
+      vSz = gl_PointSize;
 
       vA = gap * smoothstep(16.0, 2.0, -mv.z) * (0.45 + 0.55 * s);
       vS = s;
@@ -679,16 +681,30 @@ const snowMat = new THREE.ShaderMaterial({
     precision highp float;
     uniform vec3 uSnow, uSnowB, uGlow;
     uniform float uTemp;
-    varying float vA, vS, vSide;
+    varying float vA, vS, vSide, vSz;
     void main(){
-      float a = smoothstep(0.5, 0.05, length(gl_PointCoord - 0.5));
-      if (a < 0.01) discard;
+      vec2 q = gl_PointCoord - 0.5;
+      float r = length(q) * 2.0;            /* 0 = 中心，1 = 边缘 */
+      if (r > 1.0) discard;
+
+      /* 六重枝晶：cos(3θ) 的尖峰正好给出六条主臂 */
+      float ang  = atan(q.y, q.x);
+      float arms = pow(max(0.0, cos(ang * 3.0)), 16.0);
+      float star = arms * smoothstep(1.0, 0.06, r);
+      float core = smoothstep(0.60, 0.0, r);
+      float halo = smoothstep(1.0, 0.0, r) * 0.5;
+
+      /* 远处的点太小，画枝晶只会闪；近处才显成花 */
+      float a = mix(smoothstep(0.55, 0.05, r), max(star, core * 0.8) + halo,
+                    smoothstep(5.0, 14.0, vSz));
+      if (a < 0.004) discard;
 
       vec3 c = vSide < 0.5 ? uSnow : uSnowB;
-      c = mix(c, uGlow, uTemp * 0.55);
+      c = mix(c, uGlow, uTemp * 0.30);
+      c = mix(c, vec3(0.30, 0.78, 1.0), 0.46 * (1.0 - uTemp * 0.72));  /* 冷场压成青蓝，暖场放回暖白 */
 
       float birth = smoothstep(0.0, 0.30, uTemp);   /* 开场不下雪，人走近了才落 */
-      gl_FragColor = vec4(c * (0.7 + 0.8 * vS), a * vA * 0.5 * birth);
+      gl_FragColor = vec4(c * (0.55 + 0.5 * vS), a * vA * 0.50 * birth);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }
@@ -1811,7 +1827,7 @@ function tick() {
   for (let i = 0; i < treeRing.children.length; i++) {
     const m = treeRing.children[i];
     if (m.userData.near) {
-      m.material.color.copy(cur.top).multiplyScalar(1.5).addScalar(0.012);
+      m.material.color.copy(cur.top).multiplyScalar(1.05).addScalar(0.004);
     } else {
       m.material.color.copy(cur.haze).lerp(cur.snow, 0.28).multiplyScalar(0.62);
     }
