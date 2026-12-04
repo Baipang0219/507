@@ -693,10 +693,10 @@
   v.addEventListener('ended', function () {
     if (leaving) return;
     leaving = true;
-    /* 最后一帧停 2 秒，然后直接换页——播放层一直盖着，中间不会闪出展厅 */
+    /* 最后一帧停 1 秒，然后直接换页——播放层一直盖着，中间不会闪出展厅 */
     setTimeout(function () {
       location.replace('./index.html?skipIntro=1');
-    }, 2000);
+    }, 1000);
   });
   addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
 })();
