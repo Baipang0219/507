@@ -450,29 +450,45 @@
 
   /* 标题写着「开启声音」，但多数人直接点画面——那就点哪儿都开 */
   function firstGesture() {
-    document.removeEventListener('pointerdown', firstGesture, true);
-    document.removeEventListener('keydown', firstGesture, true);
+    ['pointerdown', 'touchstart', 'keydown', 'wheel', 'mousemove'].forEach(function (ev) {
+      document.removeEventListener(ev, firstGesture, true);
+    });
     unmute();
   }
-  document.addEventListener('pointerdown', firstGesture, true);
-  document.addEventListener('keydown', firstGesture, true);
+  ['pointerdown', 'touchstart', 'keydown', 'wheel', 'mousemove'].forEach(function (ev) {
+    document.addEventListener(ev, firstGesture, true);
+  });
 
   setSoundLabel();
   v.addEventListener('ended', reveal);
   v.addEventListener('error', reveal);
   if (skip) skip.addEventListener('click', reveal);
 
+  /* 先试"带声音"直接播：kiosk/允许自动播放的环境下就能出声 */
+  v.muted = false;
+  v.volume = 1;
+  setSoundLabel();
+
+  function playMuted() {
+    v.muted = true;
+    setSoundLabel();
+    var pm = v.play();
+    if (pm && pm.catch) {
+      pm.catch(function () {
+        if (skip) skip.textContent = '点 击 开 始 / PLAY';
+        var start = function () {
+          document.removeEventListener('pointerdown', start);
+          unmute();
+          v.play().catch(reveal);
+        };
+        document.addEventListener('pointerdown', start, { once: true });
+      });
+    }
+  }
+
   var p = v.play();
   if (p && p.catch) {
-    p.catch(function () {
-      /* 浏览器拦了自动播放：等用户点一下 */
-      if (skip) skip.textContent = '点 击 开 始 / PLAY';
-      var start = function () {
-        document.removeEventListener('pointerdown', start);
-        v.play().catch(reveal);
-      };
-      document.addEventListener('pointerdown', start, { once: true });
-    });
+    p.catch(function () { playMuted(); });
   }
 })();
 </script>
